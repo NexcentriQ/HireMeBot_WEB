@@ -8,14 +8,17 @@
     "samples": "node scripts/generate-sample-docs.mjs",
     "assets": "npm run icons && npm run samples",
     "predev": "node scripts/generate-sample-docs.mjs",
-    "dev": "vite",
-    "prebuild": "npm run assets",
-    "build": "tsc -b && vite build",
+    "dev": "vite --mode localdev",
+    "build": "node scripts/refuse-default-build.mjs",
+    "build:dev": "npm run assets && tsc -b && vite build --mode development",
+    "build:prod": "npm run assets && tsc -b && vite build --mode production",
+    "build:local": "npm run assets && tsc -b && vite build --mode localdev",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "verify:env": "node scripts/verify-env-matrix.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

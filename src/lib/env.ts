@@ -19,6 +19,23 @@ export type AppEnv = {
   API_BASE_URL: string | undefined
 }
 
+/**
+ * Which deployment this bundle was built for. Set by the committed
+ * `.env.localdev` / `.env.development` / `.env.production` files and
+ * cross-checked against the Vite mode at build time (config/envRules.ts), so a
+ * deployed bundle can never carry a mismatching value.
+ */
+export type AppEnvironment = 'local' | 'development' | 'production'
+
+/**
+ * The build's environment, or `undefined` when unset/unsupported (e.g. unit
+ * tests). Deliberately no default: an unlabeled build must not masquerade as one.
+ */
+export function appEnvironment(): AppEnvironment | undefined {
+  const value = (import.meta.env.VITE_APP_ENV as string | undefined)?.trim()
+  return value === 'local' || value === 'development' || value === 'production' ? value : undefined
+}
+
 function readMode(raw: string | undefined): StudentApiMode {
   const value = (raw ?? '').trim().toLowerCase()
   if (value === 'live') return 'live'

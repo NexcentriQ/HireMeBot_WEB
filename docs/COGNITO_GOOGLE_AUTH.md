@@ -497,6 +497,13 @@ Run `npm run dev` and use **http://localhost:5173** (not `127.0.0.1`, not
 | Production callback / sign-out URLs | You (AWS console + Vercel) | The production URL isn't in the repo. Nothing was registered or assumed |
 | Google OAuth consent screen | You (Google Cloud) | In **Testing** mode only listed test users can sign in. Publish the app for general use |
 
+> **Hosting update:** deployment now targets Cloudflare Pages with separate
+> DEV and PROD projects. Wherever the checklist below says Vercel or
+> `<your-vercel-domain>`, follow
+> [`FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md`](FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md)
+> instead (callback/sign-out URLs are fixed per environment in
+> `.env.development` / `.env.production`; only the three Cognito IDs go into Cloudflare).
+
 ### Before the first production deployment
 
 1. **Cognito → User pool → App client `5rgjoisv64qhe70oulfla17id9` → Login pages:**

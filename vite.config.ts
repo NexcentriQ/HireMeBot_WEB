@@ -3,21 +3,33 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
+import { formatEnvErrors, validateBuildEnv } from './config/envRules'
 
-export default defineConfig(({ command, mode }) => {
-  // Build-time safety: refuse to produce a production bundle that bakes in
-  // live mode. Live mode uses the dev-only X-Dev-Student-Id header, which
-  // must never ship to a public deployment. Runtime also enforces this via
-  // assertLiveEnv() so a dev build served statically still refuses to run.
-  if (command === 'build') {
-    const envVars = loadEnv(mode, process.cwd(), '')
-    if (envVars.VITE_STUDENT_API_MODE === 'live') {
-      throw new Error(
-        'Refusing to build with VITE_STUDENT_API_MODE=live. ' +
-          'The dev-only X-Dev-Student-Id header must not ship to production. ' +
-          'Unset VITE_STUDENT_API_MODE (or set it to "mock") before `npm run build`.'
-      )
-    }
+export default defineConfig(({ command, mode, isPreview }) => {
+  // Environment safety. The Vite MODE (chosen by the npm script) is the
+  // independent source of truth for which environment this is; the VITE_*
+  // values must agree with it or the build/dev server refuses to start.
+  // Rules live in config/envRules.ts. This also keeps the existing guard that
+  // refuses to bundle VITE_STUDENT_API_MODE=live (dev-only X-Dev-Student-Id
+  // header); runtime also enforces it via assertLiveEnv().
+  //
+  // Skipped for `vite preview` (just serves an already-built dist) and for
+  // Vitest (mode "test"; unit tests stub their own env).
+  const envVars = loadEnv(mode, process.cwd(), 'VITE_')
+  const isTest = Boolean(process.env.VITEST)
+  if (command === 'serve' && !isPreview && !isTest && mode !== 'localdev') {
+    throw new Error(
+      `The dev server only runs in mode "localdev" (got "${mode}"). Use \`npm run dev\`. ` +
+        'To check a DEV/PROD bundle, run `npm run build:dev` / `npm run build:prod` and `npm run preview`.'
+    )
+  }
+  if (command === 'build' || (!isPreview && !isTest)) {
+    const errors = validateBuildEnv(envVars, {
+      command,
+      mode,
+      host: { cfPages: process.env.CF_PAGES, cfBranch: process.env.CF_PAGES_BRANCH }
+    })
+    if (errors.length > 0) throw new Error(formatEnvErrors(mode, errors))
   }
 
   return {
@@ -86,7 +98,9 @@ export default defineConfig(({ command, mode }) => {
     // CORS preflight and lets `.env.local` leave VITE_API_BASE_URL empty.
     proxy: {
       '/api': {
-        target: process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3000',
+        // Read through loadEnv so the value may live in .env.local /
+        // .env.localdev.local (validated above), not only the shell.
+        target: envVars.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3000',
         changeOrigin: true
       }
     }

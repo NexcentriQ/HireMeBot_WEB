@@ -51,4 +51,16 @@ describe('env.ts guards', () => {
     const { assertLiveEnv } = await import('../env')
     expect(assertLiveEnv()).toEqual({ apiBaseUrl: '' })
   })
+
+  it('appEnvironment returns the supported VITE_APP_ENV values and undefined otherwise', async () => {
+    const { appEnvironment } = await import('../env')
+    for (const value of ['local', 'development', 'production'] as const) {
+      vi.stubEnv('VITE_APP_ENV', value)
+      expect(appEnvironment()).toBe(value)
+    }
+    vi.stubEnv('VITE_APP_ENV', 'staging')
+    expect(appEnvironment()).toBeUndefined()
+    vi.stubEnv('VITE_APP_ENV', '')
+    expect(appEnvironment()).toBeUndefined()
+  })
 })
