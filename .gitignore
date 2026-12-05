@@ -9,10 +9,9 @@ coverage
 # Env files: ignore every .env* file except the approved, non-secret ones below.
 # (.env.local, .env.*.local and any future .env.<name> stay untracked by default.)
 .env*
-!.env.example
-!.env.localdev
-!.env.development
-!.env.production
+.env.localdev
+.env.development
+.env.production
 .claude
 
 # IDE
