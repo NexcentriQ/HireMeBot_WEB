@@ -58,6 +58,12 @@ const COGNITO_VARS = [
   'VITE_COGNITO_SIGNOUT_URL'
 ] as const
 
+/**
+ * Variables that used to switch the app away from the real backend (mock data).
+ * Still being set anywhere is an error, so nobody believes a mock mode exists.
+ */
+const REMOVED_VARS = ['VITE_STUDENT_API_MODE'] as const
+
 /** Variable names that must never be browser-exposed (VITE_* is public). */
 const SECRET_NAME_PATTERN = /SECRET|PASSWORD|PASSWD|PRIVATE|ACCESS_KEY|API_KEY|TOKEN|CREDENTIAL|OPENAI/i
 
@@ -259,9 +265,15 @@ export function validateBuildEnv(env: RawEnv, options: ValidateOptions): string[
     }
   }
 
-  // VITE_STUDENT_API_MODE=live is allowed in any build: live requests authenticate
-  // with the Cognito Bearer token (the dev-only X-Dev-Student-Id header is only sent
-  // by the local dev server).
+  // --- Removed switches: there is no mock/sample-data mode any more ------------
+  for (const name of REMOVED_VARS) {
+    if (val(env, name)) {
+      errors.push(
+        `${name} was removed: the app always uses the real backend of its environment. ` +
+          'Delete it from your env files, shell and Cloudflare Pages variables.'
+      )
+    }
+  }
 
   // --- Cognito -----------------------------------------------------------------
   const redirect = val(env, 'VITE_COGNITO_REDIRECT_URL')

@@ -59,8 +59,8 @@ export function ApplicationDetailsPage() {
   // Still fetching the one dashboard call.
   if (isLoading) return <DetailsSkeleton />
 
-  // Fetch errored (and nothing in cache). Live mode must never substitute
-  // mock data; show error + Retry.
+  // Fetch errored (and nothing in cache). Never substitute placeholder data;
+  // show error + Retry.
   if (isError && !application) {
     return <ErrorView message={extractMessage(error)} onRetry={() => refetch()} />
   }

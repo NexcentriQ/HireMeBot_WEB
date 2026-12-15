@@ -3,13 +3,12 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StudentApplicationsPage } from '../pages/StudentApplicationsPage'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { MOCK_DASHBOARD } from '../data/mockApplications'
+import { DASHBOARD_FIXTURE, seedAuthUser } from '@/test/dashboardFixtures'
 import { studentService } from '../data/studentService'
-import { seedMockAuthUser } from '@/test/dashboardFixtures'
 
 describe("StudentApplicationsPage (Today's Applications)", () => {
   beforeEach(() => {
-    seedMockAuthUser() // the dashboard query waits for the signed-in student's id
+    seedAuthUser() // the dashboard query waits for the signed-in student's id
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -23,7 +22,7 @@ describe("StudentApplicationsPage (Today's Applications)", () => {
     const list = await screen.findByRole('list', { name: /today's applications/i })
     const items = within(list).getAllByRole('listitem')
     // Page 1 shows the first `pageSize` entries of the flattened list.
-    expect(items.length).toBe(MOCK_DASHBOARD.pageSize)
+    expect(items.length).toBe(DASHBOARD_FIXTURE.pageSize)
     expect(within(items[0]!).getByText('Amazon')).toBeInTheDocument()
   })
 
@@ -46,14 +45,14 @@ describe("StudentApplicationsPage (Today's Applications)", () => {
 
   it('renders the friendly empty state when today has no applications', async () => {
     vi.spyOn(studentService, 'getDashboard').mockResolvedValue({
-      ...MOCK_DASHBOARD,
+      ...DASHBOARD_FIXTURE,
       totalApplications: 0,
       totalPages: 0,
       pages: {},
       statistics: {
-        ...MOCK_DASHBOARD.statistics,
+        ...DASHBOARD_FIXTURE.statistics,
         todayProgress: {
-          ...MOCK_DASHBOARD.statistics.todayProgress,
+          ...DASHBOARD_FIXTURE.statistics.todayProgress,
           applied: 0,
           remaining: 50,
           percentage: 0
@@ -71,7 +70,7 @@ describe("StudentApplicationsPage (Today's Applications)", () => {
     renderWithProviders(<StudentApplicationsPage />)
 
     // Pre-condition: the "LinkedIn" company record lives on page 2 in the
-    // mock, so it is not rendered when page 1 is active.
+    // payload, so it is not rendered when page 1 is active.
     expect(await screen.findByText('Amazon')).toBeInTheDocument()
     expect(screen.queryByText('LinkedIn')).not.toBeInTheDocument()
 

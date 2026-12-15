@@ -6,9 +6,8 @@ import { ThemeProvider } from '@/app/ThemeProvider'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { ApplicationDetailsPage } from '../pages/ApplicationDetailsPage'
 import { studentDashboardKey } from '../hooks/useStudentDashboard'
-import { MOCK_DASHBOARD } from '../data/mockApplications'
+import { DASHBOARD_FIXTURE, seedAuthUser } from '@/test/dashboardFixtures'
 import { studentService } from '../data/studentService'
-import { seedMockAuthUser } from '@/test/dashboardFixtures'
 import { FAKE_STUDENT_ID } from '@/test/fakeStudentAccountApi'
 
 function renderAt(path: string, opts: { seedCache?: boolean; client?: QueryClient } = {}) {
@@ -16,7 +15,7 @@ function renderAt(path: string, opts: { seedCache?: boolean; client?: QueryClien
     opts.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (opts.seedCache) {
     // Seed under the signed-in student's key (the fake backend's studentId).
-    client.setQueryData(studentDashboardKey(FAKE_STUDENT_ID), MOCK_DASHBOARD)
+    client.setQueryData(studentDashboardKey(FAKE_STUDENT_ID), DASHBOARD_FIXTURE)
   }
   return {
     client,
@@ -42,7 +41,7 @@ function renderAt(path: string, opts: { seedCache?: boolean; client?: QueryClien
 
 describe('ApplicationDetailsPage', () => {
   beforeEach(() => {
-    seedMockAuthUser() // the dashboard query is keyed by the signed-in student
+    seedAuthUser() // the dashboard query is keyed by the signed-in student
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -92,9 +91,9 @@ describe('ApplicationDetailsPage', () => {
   it('renders resume and cover letter S3 document links', async () => {
     renderAt('/student/applications/1000000125', { seedCache: true })
     const resume = await screen.findByRole('link', { name: /view Resume/i })
-    expect(resume).toHaveAttribute('href', expect.stringMatching(/sample-resume\.pdf$/))
+    expect(resume).toHaveAttribute('href', expect.stringMatching(/resume\.pdf$/))
     const cover = screen.getByRole('link', { name: /view Cover Letter/i })
-    expect(cover).toHaveAttribute('href', expect.stringMatching(/sample-cover-letter\.pdf$/))
+    expect(cover).toHaveAttribute('href', expect.stringMatching(/cover-letter\.pdf$/))
   })
 
   it('offers a Download action for a DOCX cover letter', async () => {

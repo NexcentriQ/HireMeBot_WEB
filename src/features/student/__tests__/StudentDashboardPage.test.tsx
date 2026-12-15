@@ -4,7 +4,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StudentDashboardPage } from '../pages/StudentDashboardPage'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { MOCK_DASHBOARD } from '../data/mockApplications'
+import { DASHBOARD_FIXTURE } from '@/test/dashboardFixtures'
 import { studentService } from '../data/studentService'
 
 function seedUser() {
@@ -37,7 +37,7 @@ describe('StudentDashboardPage', () => {
 
   it('renders today’s stats from the backend response', async () => {
     renderWithProviders(<StudentDashboardPage />)
-    const today = MOCK_DASHBOARD.statistics.todayProgress
+    const today = DASHBOARD_FIXTURE.statistics.todayProgress
     // Anchor on the progressbar aria-label specific to today's card.
     const bar = await screen.findByRole('progressbar', { name: /today’s progress/i })
     expect(bar).toHaveAttribute('aria-valuenow', String(Math.min(100, today.percentage)))
@@ -52,13 +52,13 @@ describe('StudentDashboardPage', () => {
     }
   })
 
-  it('preview tiles show sample numbers + a Coming Soon pill and open the dialog on click', async () => {
+  it('preview tiles show a Coming Soon pill — and no invented numbers — and open the dialog on click', async () => {
     const user = userEvent.setup()
     renderWithProviders(<StudentDashboardPage />)
-    // Sample preview numbers are visible for visual rhythm (the backend does
-    // not supply these; the pill advertises the preview nature).
+    // The backend supplies no In Review / Interviews / Offers / Rejected
+    // figures, so the tiles must not show any number.
     const inReview = await screen.findByRole('button', { name: /In Review/i })
-    expect(within(inReview).getByText('126')).toBeInTheDocument()
+    expect(within(inReview).queryByText(/^\d+$/)).not.toBeInTheDocument()
     expect(within(inReview).getByText(/coming soon/i)).toBeInTheDocument()
     await user.click(inReview)
     const dialog = await screen.findByRole('dialog')
@@ -70,8 +70,7 @@ describe('StudentDashboardPage', () => {
     renderWithProviders(<StudentDashboardPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load your dashboard/i)
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
-    // Must not display the previously-cached mock numbers as if they were real.
+    // Must not display any dashboard figures as if they were real.
     expect(screen.queryByText('820')).not.toBeInTheDocument()
-    expect(screen.queryByText('126')).not.toBeInTheDocument()
   })
 })

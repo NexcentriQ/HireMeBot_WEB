@@ -2,14 +2,13 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import { StudentDashboardPage } from '../pages/StudentDashboardPage'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { dashboardFor, seedMockAuthUser } from '@/test/dashboardFixtures'
+import { dashboardFor, seedAuthUser, DASHBOARD_FIXTURE } from '@/test/dashboardFixtures'
 import { studentService } from '../data/studentService'
-import { MOCK_DASHBOARD } from '../data/mockApplications'
 
 describe('StudentDashboardPage greeting (backend student profile)', () => {
   beforeEach(() => {
-    // Mock auth session is "Zed Auth" — it must never reach the greeting.
-    seedMockAuthUser()
+    // The auth session is "Zed Auth" — it must never reach the greeting.
+    seedAuthUser()
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -64,7 +63,7 @@ describe('StudentDashboardPage greeting (backend student profile)', () => {
   it('keeps the dashboard working with a neutral greeting if data.student is missing', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(studentService, 'getDashboard').mockResolvedValue({
-      ...MOCK_DASHBOARD,
+      ...DASHBOARD_FIXTURE,
       student: undefined as never
     })
     renderWithProviders(<StudentDashboardPage />)
@@ -72,7 +71,7 @@ describe('StudentDashboardPage greeting (backend student profile)', () => {
     // Statistics are unaffected by the profile problem…
     expect(await screen.findByText('October 2026')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: /monthly progress/i })).toBeInTheDocument()
-    // …and the greeting stays neutral rather than showing any mock identity.
+    // …and the greeting stays neutral rather than showing any placeholder identity.
     expect(screen.getByText('Welcome back!')).toBeInTheDocument()
     expect(screen.queryByText(/John|Doe|Zed/)).not.toBeInTheDocument()
   })

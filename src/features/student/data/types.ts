@@ -6,7 +6,7 @@
  * `resumeUrl` and `coverLetterUrl` are not yet returned by the backend GET
  * (they are only accepted on the recruiter POST today). They are present on
  * this type so the student application-view can surface them as soon as the
- * backend starts returning them. Until then, the mock provides sample S3 URLs.
+ * backend starts returning them.
  */
 export type Application = {
   applicationId: number
@@ -18,22 +18,4 @@ export type Application = {
   appliedAt: string // ISO UTC, e.g. "2026-10-25T15:30:00Z"
   resumeUrl?: string
   coverLetterUrl?: string
-}
-
-/**
- * Aggregate monthly figures displayed on the dashboard. These are *sample*
- * values, not derived from the sample applications list — the real backend
- * will provide these from the full dataset of hundreds of applications.
- */
-export type DashboardSummary = {
-  month: { year: number; monthIndex: number }
-  monthlySubmitted: number
-  todaySubmitted: number
-  previews: {
-    inReview: number
-    interviews: number
-    offers: number
-    rejected: number
-  }
-  weekly: Array<{ day: 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri'; submitted: number }>
 }

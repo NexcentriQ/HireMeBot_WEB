@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -9,6 +9,8 @@ import { ToastProvider } from '@/components/common/ToastProvider'
 import { App } from '@/app/App'
 import { readOnboardingDraft, saveOnboardingDraft, updateOnboardingPhoneStep } from '../services/onboardingDraft'
 import { readRedirectIntent } from '../services/redirectIntent'
+import { getPhoneVerificationService, unavailablePhoneVerificationService } from '../services/phoneVerification'
+import { createFakePhoneVerification } from '@/test/fakePhoneVerification'
 import { FAKE_ACCESS_TOKEN, setFakeCognitoUser, signInWithRedirect, signOut } from '@/test/fakeAmplifyAuth'
 import {
   fakeAccountApiCallCount,
@@ -18,11 +20,22 @@ import {
   setFakeAccount
 } from '@/test/fakeStudentAccountApi'
 
+// No SMS provider exists in any environment, so the OTP-entry branch is exercised
+// with a test double; the "no provider" branch uses the real unavailable service.
+vi.mock('../services/phoneVerification', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/phoneVerification')>()),
+  getPhoneVerificationService: vi.fn()
+}))
+
+beforeEach(() => {
+  vi.mocked(getPhoneVerificationService).mockReturnValue(createFakePhoneVerification())
+})
+
 /**
  * End-to-end journeys through the real routes, guards, AuthProvider and
  * account API client, against in-memory Cognito and backend fakes.
  *
- *   New student:      Google → SignupForm → dev OTP → POST /students/register → Dashboard
+ *   New student:      Google → SignupForm → OTP → POST /students/register → Dashboard
  *   Existing student: Google → Dashboard
  */
 
@@ -79,7 +92,7 @@ function registerCalls() {
   return fakeAccountApiCalls.filter((c) => c.endpoint === 'register')
 }
 
-describe('New student: Google → SignupForm → dev OTP → Register → Dashboard', () => {
+describe('New student: Google → SignupForm → OTP → Register → Dashboard', () => {
   it('completes the whole journey with exactly one registration request', async () => {
     const user = userEvent.setup()
     signInNewStudent()
@@ -178,7 +191,7 @@ describe('New student: Google → SignupForm → dev OTP → Register → Dashbo
     signInNewStudent()
     saveOnboardingDraft(draftInput)
     renderApp('/verify-phone')
-    expect(await screen.findByText(/Dev-only mock: no SMS is sent/)).toBeInTheDocument()
+    await screen.findByText('Verify Your Phone')
     expect(screen.getByRole('button', { name: /Resend \(\d+s\)/ })).toBeDisabled()
     expect(screen.getByLabelText('Back to signup')).toHaveAttribute('href', '/signup')
     await typeOtp(user, '123')
@@ -255,7 +268,7 @@ describe('New student: Google → SignupForm → dev OTP → Register → Dashbo
     const user = userEvent.setup()
     signInNewStudent()
     saveOnboardingDraft(draftInput)
-    updateOnboardingPhoneStep('dev-simulated', NEW_SUB) // e.g. page reloaded after the OTP step
+    updateOnboardingPhoneStep('checked', NEW_SUB) // e.g. page reloaded after the OTP step
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -419,9 +432,9 @@ describe('Refresh and logout', () => {
   })
 })
 
-describe('Production build', () => {
-  it('never offers the mock OTP; Continue registers with the phone explicitly unverified', async () => {
-    vi.stubEnv('DEV', false)
+describe('No phone verification provider (every environment today)', () => {
+  it('offers no OTP entry; Continue registers with the phone explicitly unverified', async () => {
+    vi.mocked(getPhoneVerificationService).mockReturnValue(unavailablePhoneVerificationService)
     const user = userEvent.setup()
     signInNewStudent()
     saveOnboardingDraft(draftInput)

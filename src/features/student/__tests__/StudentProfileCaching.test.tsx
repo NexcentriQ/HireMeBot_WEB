@@ -9,7 +9,7 @@ import { ToastProvider } from '@/components/common/ToastProvider'
 import { App } from '@/app/App'
 import { studentService } from '../data/studentService'
 import { studentDashboardKey } from '../hooks/useStudentDashboard'
-import { dashboardFor, seedMockAuthUser } from '@/test/dashboardFixtures'
+import { dashboardFor, seedAuthUser } from '@/test/dashboardFixtures'
 import { FAKE_STUDENT_ID } from '@/test/fakeStudentAccountApi'
 import type { DashboardResponse } from '../data/apiTypes'
 
@@ -36,7 +36,7 @@ const SARAH = { firstName: 'Sarah', lastName: 'Johnson', email: 'sarah.johnson@e
 
 describe('student profile shares the dashboard cache', () => {
   beforeEach(() => {
-    seedMockAuthUser()
+    seedAuthUser()
   })
   afterEach(() => {
     vi.restoreAllMocks()

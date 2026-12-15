@@ -12,10 +12,7 @@
  * lives in VITE_* variables (they are embedded into the client bundle).
  */
 
-export type StudentApiMode = 'mock' | 'live'
-
 export type AppEnv = {
-  STUDENT_API_MODE: StudentApiMode
   API_BASE_URL: string | undefined
 }
 
@@ -36,13 +33,6 @@ export function appEnvironment(): AppEnvironment | undefined {
   return value === 'local' || value === 'development' || value === 'production' ? value : undefined
 }
 
-function readMode(raw: string | undefined): StudentApiMode {
-  const value = (raw ?? '').trim().toLowerCase()
-  if (value === 'live') return 'live'
-  // Default to mock when unset or anything unexpected — safer than live.
-  return 'mock'
-}
-
 function readString(raw: string | undefined): string | undefined {
   const trimmed = (raw ?? '').trim()
   return trimmed === '' ? undefined : trimmed
@@ -54,7 +44,6 @@ function readString(raw: string | undefined): string | undefined {
  */
 export function env(): AppEnv {
   return {
-    STUDENT_API_MODE: readMode(import.meta.env.VITE_STUDENT_API_MODE as string | undefined),
     API_BASE_URL: readString(import.meta.env.VITE_API_BASE_URL as string | undefined)
   }
 }
@@ -139,8 +128,7 @@ export function missingCognitoEnv(current: CognitoEnv = cognitoEnv()): string[] 
  *   2. `VITE_API_BASE_URL` + the documented path (local: `http://127.0.0.1:3000`).
  *   3. Same-origin relative path (the Vite dev proxy forwards `/api`).
  *
- * Unlike the student dashboard API, these calls authenticate with the Cognito
- * access token, so they are used in every mode (mock and live).
+ * These calls authenticate with the Cognito access token.
  */
 export type AccountApiEnv = {
   lookupUrl: string
@@ -169,23 +157,29 @@ export function accountApiEnv(): AccountApiEnv {
 }
 
 /**
- * Call before issuing a live request. Returns the API base URL. Live requests
- * authenticate with the Cognito Bearer token (see `studentHttpGet`).
- *
- * `apiBaseUrl` is intentionally optional: when unset the frontend uses
- * same-origin relative URLs (and the Vite dev proxy forwards /api to the
- * backend during development). Set `VITE_API_BASE_URL` only when the UI is
- * served from a different origin than the API.
- *
- * The student id is NOT configuration: it comes from the signed-in student's
- * account (`GET /auth/me`) and is passed to each request by the caller.
+ * Thrown when a DEV or PROD bundle has no backend URL. Those builds must talk
+ * to their own API origin; there is no same-origin or localhost fallback.
+ * (The build already fails in this case — this is the runtime backstop.)
  */
-export function assertLiveEnv(): { apiBaseUrl: string } {
-  const current = env()
-  if (current.STUDENT_API_MODE !== 'live') {
-    // Mock mode shouldn't be invoking live requests — return an empty value;
-    // callers (currently only `studentHttpGet`) guard this upstream.
-    return { apiBaseUrl: '' }
+export class MissingApiBaseUrlError extends Error {
+  constructor() {
+    super('VITE_API_BASE_URL is not configured for this deployment; refusing to guess a backend.')
+    this.name = 'MissingApiBaseUrlError'
   }
-  return { apiBaseUrl: current.API_BASE_URL ?? '' } // empty → same-origin (dev proxy)
+}
+
+/**
+ * Backend base URL for student API calls (the account API resolves its own
+ * URLs through `accountApiEnv()`).
+ *
+ * - DEV / PROD bundles: `VITE_API_BASE_URL` is mandatory (`MissingApiBaseUrlError` otherwise).
+ * - LOCAL (`npm run dev`): empty means same-origin `/api`, which the Vite dev
+ *   proxy forwards to the local backend (or the DEV API).
+ */
+export function apiBaseUrl(): string {
+  const base = env().API_BASE_URL
+  if (base) return base
+  const environment = appEnvironment()
+  if (environment === 'development' || environment === 'production') throw new MissingApiBaseUrlError()
+  return ''
 }

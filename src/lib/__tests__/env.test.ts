@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * Env-level guards. The lazy `env()` reader means we can switch mode per
+ * Env-level guards. The lazy `env()` reader means we can change variables per
  * test via `vi.stubEnv` without resetting modules.
  */
 describe('env.ts guards', () => {
@@ -13,37 +13,34 @@ describe('env.ts guards', () => {
     vi.restoreAllMocks()
   })
 
-  it('assertLiveEnv returns an empty base URL in mock mode and does not throw', async () => {
-    vi.stubEnv('VITE_STUDENT_API_MODE', 'mock')
-    const { assertLiveEnv } = await import('../env')
-    expect(() => assertLiveEnv()).not.toThrow()
-    expect(assertLiveEnv()).toEqual({ apiBaseUrl: '' })
-  })
-
-  it('assertLiveEnv allows live mode in a production build', async () => {
-    vi.stubEnv('VITE_STUDENT_API_MODE', 'live')
+  it('apiBaseUrl returns the configured backend URL', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://api-dev.copilotnora.com')
-    vi.stubEnv('DEV', false)
-    vi.stubEnv('PROD', true)
-    const { assertLiveEnv } = await import('../env')
-    expect(assertLiveEnv()).toEqual({ apiBaseUrl: 'https://api-dev.copilotnora.com' })
+    vi.stubEnv('VITE_APP_ENV', 'development')
+    const { apiBaseUrl } = await import('../env')
+    expect(apiBaseUrl()).toBe('https://api-dev.copilotnora.com')
   })
 
-  it('assertLiveEnv succeeds in a dev build and needs no student id env var', async () => {
-    vi.stubEnv('VITE_STUDENT_API_MODE', 'live')
-    vi.stubEnv('VITE_API_BASE_URL', 'http://127.0.0.1:3000')
-    vi.stubEnv('VITE_DEV_STUDENT_ID', '') // the old variable is ignored
-    vi.stubEnv('DEV', true)
-    const { assertLiveEnv } = await import('../env')
-    expect(assertLiveEnv()).toEqual({ apiBaseUrl: 'http://127.0.0.1:3000' })
-  })
+  it.each(['development', 'production'])(
+    'apiBaseUrl refuses to fall back to same-origin in a %s bundle',
+    async (environment) => {
+      vi.stubEnv('VITE_API_BASE_URL', '')
+      vi.stubEnv('VITE_APP_ENV', environment)
+      const { apiBaseUrl, MissingApiBaseUrlError } = await import('../env')
+      expect(() => apiBaseUrl()).toThrow(MissingApiBaseUrlError)
+    }
+  )
 
-  it('assertLiveEnv falls back to same-origin (empty base URL) when VITE_API_BASE_URL is unset', async () => {
-    vi.stubEnv('VITE_STUDENT_API_MODE', 'live')
+  it('apiBaseUrl falls back to same-origin (the Vite /api proxy) only for LOCAL', async () => {
     vi.stubEnv('VITE_API_BASE_URL', '')
-    vi.stubEnv('DEV', true)
-    const { assertLiveEnv } = await import('../env')
-    expect(assertLiveEnv()).toEqual({ apiBaseUrl: '' })
+    vi.stubEnv('VITE_APP_ENV', 'local')
+    const { apiBaseUrl } = await import('../env')
+    expect(apiBaseUrl()).toBe('')
+  })
+
+  it('has no student API mode: VITE_STUDENT_API_MODE is ignored by the runtime', async () => {
+    vi.stubEnv('VITE_STUDENT_API_MODE', 'mock')
+    const { env } = await import('../env')
+    expect(Object.keys(env())).toEqual(['API_BASE_URL'])
   })
 
   it('appEnvironment returns the supported VITE_APP_ENV values and undefined otherwise', async () => {

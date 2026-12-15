@@ -11,8 +11,12 @@
 > reference design for server-side phone verification; the current frontend
 > does not call them.
 >
-> The account API is integrated but **not deployed**; it has been tested
-> locally with `sam local`. See [`COGNITO_GOOGLE_AUTH.md`](COGNITO_GOOGLE_AUTH.md)
+> **Deployment status (checked 2026-12-15):** on `https://api-dev.copilotnora.com`
+> the three routes above exist behind a Cognito authorizer (tokenless calls →
+> `401`, unknown routes → `404`) and CORS allows `https://student-dev.copilotnora.com`.
+> `https://api.copilotnora.com` has **no DNS record yet**, so PROD cannot work
+> until that API Gateway custom domain exists. A call with a real user token
+> has not been exercised from this repo. See [`COGNITO_GOOGLE_AUTH.md`](COGNITO_GOOGLE_AUTH.md)
 > for the flow and the production checklist.
 
 This document captures what the real backend and the Cognito User Pool must
@@ -49,8 +53,11 @@ Notes:
 
 ## Endpoints the frontend uses today
 
-Base URL: `VITE_API_BASE_URL` (empty → same-origin `/api`, which the Vite dev
-proxy forwards to `VITE_API_PROXY_TARGET`, default `http://127.0.0.1:3000`).
+Base URL: `VITE_API_BASE_URL`. It is mandatory in DEV
+(`https://api-dev.copilotnora.com`) and PROD (`https://api.copilotnora.com`);
+there is no same-origin or localhost fallback there. Only LOCAL may leave it
+empty (same-origin `/api`, which the Vite dev proxy forwards to
+`VITE_API_PROXY_TARGET`, default `http://127.0.0.1:3000`).
 The two account endpoints can also be set individually with
 `VITE_ACCOUNT_LOOKUP_URL` / `VITE_STUDENT_REGISTRATION_URL` (deployed stack
 outputs `AccountLookupUrl` / `StudentRegistrationUrl`). For deployed
@@ -121,25 +128,24 @@ code is classified by status (401 → `UNAUTHORIZED`, 503 → `SERVICE_UNAVAILAB
 
 ### `GET /api/v1/student/applications` — student dashboard
 
-Client: `LiveStudentService.getDashboard()` →
-`studentHttpGet()` (`src/features/student/data/http.ts`), used only when
-`VITE_STUDENT_API_MODE=live`. One response feeds every student page (stats,
+Client: `StudentApiService.getDashboard()` →
+`studentHttpGet()` (`src/features/student/data/http.ts`) — the only data
+source in every environment (there is no mock mode). One response feeds every student page (stats,
 applications, and the `student` profile object). Caching is described in
 [`API_AND_CACHING.md`](API_AND_CACHING.md).
 
 - No query parameters (the backend rejects `date`, `page`, `size`, `week`,
   `month`).
-- **Auth today (development only):** the header
-  `X-Dev-Student-Id: <studentId>`, where `studentId` is the signed-in
-  student's id returned by `GET /auth/me` / registration
-  (`account.student.studentId`). It is not read from the environment. Because
-  that header is not authentication, live mode is refused in production
-  builds (build-time check in `vite.config.ts` and runtime check in
-  `src/lib/env.ts`).
-- **Auth target:** `Authorization: Bearer <Cognito ACCESS token>`, with the
-  backend deriving the student from the verified token. The frontend change is
-  confined to `studentHttpGet`; the backend should ignore any client-supplied
-  student id once it validates tokens.
+- **Auth:** `Authorization: Bearer <Cognito ACCESS token>` in every environment.
+  The backend (API Gateway Cognito authorizer + Lambda) must derive the student
+  from the verified token and ignore any client-supplied student id. Requests
+  without a valid token must get 401 — verified against `api-dev` on 2026-12-15
+  (`401 {"message":"Unauthorized"}`).
+- **LOCAL only:** a backend run with `sam local` has no authorizer, so the
+  frontend's dev server additionally sends `X-Dev-Student-Id: <studentId>`
+  (the id from `GET /auth/me`, `account.student.studentId`). `import.meta.env.DEV`
+  gates it, so the header is compiled out of DEV/PROD bundles. The deployed
+  APIs must not honour that header.
 - Success: `{ success: true, data: DashboardResponse }` (see
   `src/features/student/data/apiTypes.ts`): `studentId`, `date`, `student`
   (`firstName`, `lastName`, `email`, `phoneE164 | null`, `phoneVerified`),
@@ -150,7 +156,7 @@ applications, and the `student` profile object). Caching is described in
   `{ success: false, error, message, details? }` (branch on `error`, e.g.
   `BAD_REQUEST`, `VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`,
   `SERVICE_UNAVAILABLE`). The frontend shows an error card with Retry and
-  never falls back to mock data in live mode.
+  never falls back to placeholder data.
 
 ## Security requirements
 
@@ -174,9 +180,9 @@ applications, and the `student` profile object). Caching is described in
 
 ## Deferred: server-side phone verification & account linking (reference design)
 
-Not used by the current frontend. Today the phone step is a development-only
-mock (`123456`) or, in production builds, a notice that SMS verification is
-unavailable, and the backend stores the phone as unverified. When real
+Not used by the current frontend. Today (in every environment) the phone step
+is a notice that SMS verification is unavailable, and the backend stores the
+phone as unverified. There is no simulated OTP. When real
 verification is added, the capabilities below are needed. Shapes may evolve
 during API design — the point is which capabilities exist.
 
@@ -245,28 +251,26 @@ the pending registration, and returns the activated student.
 
 ## Frontend configuration and switch-over
 
-Set the `VITE_*` variables in `.env.local` (see `.env.example`):
+Where the `VITE_*` variables live: DEV and PROD in the two Cloudflare Pages
+projects, LOCAL in `.env.local` (template: `.env.example`). Full reference:
+[`FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md`](FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md).
 
 | Variable | Purpose |
 |---|---|
+| `VITE_APP_ENV` | `local` / `development` / `production`; must match the build mode |
 | `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REDIRECT_URL`, `VITE_COGNITO_SIGNOUT_URL` | Cognito / Amplify (public values only) |
-| `VITE_API_BASE_URL` | Backend base URL (empty → same-origin `/api` via the dev proxy) |
+| `VITE_API_BASE_URL` | Backend base URL (mandatory in DEV/PROD; empty in LOCAL → same-origin `/api` via the dev proxy) |
 | `VITE_ACCOUNT_LOOKUP_URL`, `VITE_STUDENT_REGISTRATION_URL` | Optional full-URL overrides for the account API (set both or neither) |
-| `VITE_STUDENT_API_MODE` | `mock` (default) or `live` for the dashboard data; `live` is development-only |
 
-There is no student-id variable: the student is the signed-in user.
+There is no student-id variable (the student is the signed-in user) and no
+data-mode variable (`VITE_STUDENT_API_MODE` was removed; builds fail if it is set).
 
-When the remaining backend work lands:
+Remaining backend work:
 
-1. **Dashboard API validates Cognito tokens:** in `studentHttpGet`, send
-   `Authorization: Bearer ${await getAccessToken()}` instead of
-   `X-Dev-Student-Id`, then lift the production-build restriction on live
-   mode (`vite.config.ts` and `assertLiveEnv()` in `src/lib/env.ts`).
-2. **Account API deployed:** set the account URLs (or `VITE_API_BASE_URL`) in
-   the hosting environment and add the production origin to the backend CORS
-   configuration.
-3. **Real SMS verification:** return the real provider from
+1. **Account + dashboard APIs deployed behind `api-dev.` / `api.`** with the CORS
+   origins from the deployment doc. `api-dev` is reachable and its CORS policy is
+   correct for `student-dev`; `api.copilotnora.com` has no DNS record yet.
+2. **Real SMS verification:** return the real provider from
    `getPhoneVerificationService()` (`src/features/auth/services/phoneVerification.ts`);
    the Verify Phone screen only depends on the `PhoneVerificationService`
-   interface. Remove the development-only OTP hint in `VerifyPhonePage.tsx`
-   once the mock is no longer needed.
+   interface.

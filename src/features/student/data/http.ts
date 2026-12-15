@@ -1,5 +1,5 @@
 import { getAccessToken } from '@/features/auth/services/authService'
-import { assertLiveEnv } from '@/lib/env'
+import { apiBaseUrl, appEnvironment } from '@/lib/env'
 import type { ApiErrorEnvelope, ApiSuccessEnvelope } from './apiTypes'
 
 /**
@@ -37,27 +37,31 @@ type HttpOptions = {
 
 /**
  * Student-authenticated GET helper. Builds the URL, attaches the Cognito
- * Bearer access token (plus, in local dev only, the `X-Dev-Student-Id`
- * header carrying the signed-in student's `studentId`), unwraps the standard
+ * Bearer access token (plus, on the LOCAL dev server only, the
+ * `X-Dev-Student-Id` header carrying the signed-in student's `studentId`),
+ * unwraps the standard
  * `{ success, data }` envelope, and throws `ApiError` for anything else.
  *
  * Never retries. Never logs response bodies.
  */
 export async function studentHttpGet<T>(path: string, opts: HttpOptions = {}): Promise<T> {
-  const { apiBaseUrl } = assertLiveEnv()
   const { studentId } = opts
   if (studentId === undefined || studentId === '') {
     // Programmer error (the UI only calls this for an active, signed-in student).
     throw new Error('A signed-in student id is required to call the student API.')
   }
-  const url = joinUrl(apiBaseUrl, path)
+  const url = joinUrl(apiBaseUrl(), path)
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
     Authorization: `Bearer ${await requireAccessToken()}`
   }
-  // Local-development convenience only: never sent from a built (deployed) bundle.
-  if (import.meta.env.DEV) headers['X-Dev-Student-Id'] = String(studentId)
+  // LOCAL dev server only (a backend started with `sam local` has no Cognito
+  // authorizer). `import.meta.env.DEV` is the literal `false` in every built
+  // bundle, so this branch (and the header name) is removed from DEV/PROD
+  // builds — scripts/verify-env-matrix.mjs asserts that. Deployed environments
+  // authenticate with the Bearer token alone; the backend derives the student.
+  if (import.meta.env.DEV && appEnvironment() === 'local') headers['X-Dev-Student-Id'] = String(studentId)
 
   let res: Response
   try {

@@ -7,7 +7,6 @@ import { OtpInput } from '../components/OtpInput'
 import { useResendCountdown } from '../hooks/useResendCountdown'
 import { readOnboardingDraft, updateOnboardingPhoneStep, type OnboardingDraft } from '../services/onboardingDraft'
 import { getPhoneVerificationService } from '../services/phoneVerification'
-import { DEV_MOCK_OTP_CODE } from '../services/mockOtpService'
 import { AccountApiError } from '../services/studentAccountApi'
 import { useAuth } from '../AuthProvider'
 import { routeForAccount } from '../account'
@@ -21,8 +20,8 @@ type RegisterFailure = { message: string; requestId: string | null }
 /**
  * Signup step 2: phone check, then registration.
  *
- * - Development: mock OTP (fixed code, verifies nothing).
- * - Production: no SMS provider yet, so the step is explained and skipped.
+ * - With a phone verification provider (none exists yet): OTP entry.
+ * - Without one (every environment today): the step is explained and skipped.
  *
  * Either way, finishing the step calls `POST /api/v1/students/register` in
  * the same session. The phone is stored by the backend as NOT verified; no
@@ -93,9 +92,8 @@ export function VerifyPhonePage() {
     setSubmitting(true)
     try {
       await phoneVerification.verifyCode(draft!.phoneE164, codeToSubmit)
-      // Records UI progress only. This is a development simulation and is
-      // never treated, stored, or sent as a verified phone number.
-      const next = updateOnboardingPhoneStep('dev-simulated', user?.userId)
+      // Records UI progress only; never sent as a verified phone number.
+      const next = updateOnboardingPhoneStep('checked', user?.userId)
       if (!next) {
         setDraft(null)
         return
@@ -120,7 +118,7 @@ export function VerifyPhonePage() {
     try {
       const { nextResendInSeconds } = await phoneVerification.resendCode(draft!.phoneE164)
       start(nextResendInSeconds)
-      toast.show(import.meta.env.DEV ? 'New code ready (development mock — no SMS sent).' : 'A new code has been sent.', 'success')
+      toast.show('A new code has been sent.', 'success')
       setCode('')
       setError(null)
     } catch (err) {
@@ -131,8 +129,8 @@ export function VerifyPhonePage() {
   }
 
   function continueWithoutVerification() {
-    // SMS verification is unavailable in this build. The phone stays
-    // unverified; the backend stores it as such.
+    // SMS verification is unavailable. The phone stays unverified; the
+    // backend stores it as such.
     const next = updateOnboardingPhoneStep('deferred', user?.userId)
     if (!next) {
       setDraft(null)
@@ -254,13 +252,6 @@ export function VerifyPhonePage() {
         <Link to="/signup" className="mt-4 text-sm font-semibold text-primary hover:underline">
           Change Phone Number
         </Link>
-
-        {import.meta.env.DEV && phoneVerification.available && !phoneStepDone && (
-          <p className="mt-6 text-xs text-muted-foreground">
-            Dev-only mock: no SMS is sent. Use code{' '}
-            <span className="font-mono text-foreground">{DEV_MOCK_OTP_CODE}</span>
-          </p>
-        )}
       </div>
     </AuthLayout>
   )

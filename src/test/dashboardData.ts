@@ -1,25 +1,21 @@
-import type { Application } from './types'
-import type { DashboardResponse } from './apiTypes'
+import type { Application } from '@/features/student/data/types'
+import type { DashboardResponse } from '@/features/student/data/apiTypes'
 
 /**
- * Dev-only mock dashboard payload. Shape is 1:1 with the backend
- * `GET /api/v1/student/applications` response (API.md), so swapping to live
- * mode is a factory switch, not a shape migration.
- *
- * The individual applications include `resumeUrl` / `coverLetterUrl` pointed
- * at the bundled sample documents in `public/samples/`. The backend GET does
- * not return these fields yet — the UI will pick them up transparently once
- * the backend adds them.
+ * TEST-ONLY dashboard payload (never imported by application code, so it is
+ * not part of any bundle). Shape is 1:1 with the backend
+ * `GET /api/v1/student/applications` response. Served to the UI in unit tests
+ * by the in-memory fake backend in `fakeStudentDashboardApi.ts`.
  */
 
-const MOCK_RESUME = '/samples/sample-resume.pdf'
-const MOCK_COVER_LETTER = '/samples/sample-cover-letter.pdf'
-const MOCK_COVER_LETTER_DOCX = '/samples/sample-cover-letter.docx'
+const FIXTURE_RESUME = 'https://files.example.test/resume.pdf'
+const FIXTURE_COVER_LETTER = 'https://files.example.test/cover-letter.pdf'
+const FIXTURE_COVER_LETTER_DOCX = 'https://files.example.test/cover-letter.docx'
 
 /**
- * Today's applications in mock mode. 25 entries so the UI exercises the
- * paginated path (page 1 = 20, page 2 = 5). All records share "today"
- * (2026-10-29) in the mock reporting zone (America/Chicago).
+ * Today's applications. 25 entries so the UI exercises the paginated path
+ * (page 1 = 20, page 2 = 5). All records share "today" (2026-10-29) in the
+ * reporting zone (America/Chicago).
  */
 const TODAYS_APPLICATIONS: Application[] = [
   {
@@ -30,8 +26,8 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://www.amazon.jobs/en/jobs/1234567',
     jobSource: 'Amazon Careers',
     appliedAt: '2026-10-29T15:24:00-05:00',
-    resumeUrl: MOCK_RESUME,
-    coverLetterUrl: MOCK_COVER_LETTER
+    resumeUrl: FIXTURE_RESUME,
+    coverLetterUrl: FIXTURE_COVER_LETTER
   },
   {
     applicationId: 1000000124,
@@ -41,8 +37,8 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://careers.microsoft.com/us/en/job/microsoft-be-99887',
     jobSource: 'LinkedIn',
     appliedAt: '2026-10-29T14:10:00-05:00',
-    resumeUrl: MOCK_RESUME,
-    coverLetterUrl: MOCK_COVER_LETTER_DOCX
+    resumeUrl: FIXTURE_RESUME,
+    coverLetterUrl: FIXTURE_COVER_LETTER_DOCX
   },
   {
     applicationId: 1000000123,
@@ -52,7 +48,7 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://careers.google.com/jobs/results/4455667788',
     jobSource: 'Company Careers',
     appliedAt: '2026-10-29T13:00:00-05:00',
-    resumeUrl: MOCK_RESUME
+    resumeUrl: FIXTURE_RESUME
   },
   {
     applicationId: 1000000122,
@@ -62,8 +58,8 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://www.metacareers.com/jobs/90210',
     jobSource: 'LinkedIn',
     appliedAt: '2026-10-29T12:45:00-05:00',
-    resumeUrl: MOCK_RESUME,
-    coverLetterUrl: MOCK_COVER_LETTER
+    resumeUrl: FIXTURE_RESUME,
+    coverLetterUrl: FIXTURE_COVER_LETTER
   },
   {
     applicationId: 1000000121,
@@ -73,7 +69,7 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://jobs.apple.com/en-us/details/200555123',
     jobSource: 'Company Careers',
     appliedAt: '2026-10-29T12:20:00-05:00',
-    resumeUrl: MOCK_RESUME
+    resumeUrl: FIXTURE_RESUME
   },
   {
     applicationId: 1000000120,
@@ -83,8 +79,8 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://jobs.netflix.com/jobs/300999',
     jobSource: 'Referral',
     appliedAt: '2026-10-29T11:00:00-05:00',
-    resumeUrl: MOCK_RESUME,
-    coverLetterUrl: MOCK_COVER_LETTER
+    resumeUrl: FIXTURE_RESUME,
+    coverLetterUrl: FIXTURE_COVER_LETTER
   },
   {
     applicationId: 1000000119,
@@ -94,7 +90,7 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://stripe.com/jobs/listing/full-stack-engineer/4120000',
     jobSource: 'Company Careers',
     appliedAt: '2026-10-29T10:30:00-05:00',
-    resumeUrl: MOCK_RESUME
+    resumeUrl: FIXTURE_RESUME
   },
   {
     applicationId: 1000000118,
@@ -104,8 +100,8 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://salesforce.wd1.myworkdayjobs.com/External_Career/job/5566',
     jobSource: 'LinkedIn',
     appliedAt: '2026-10-29T10:00:00-05:00',
-    resumeUrl: MOCK_RESUME,
-    coverLetterUrl: MOCK_COVER_LETTER_DOCX
+    resumeUrl: FIXTURE_RESUME,
+    coverLetterUrl: FIXTURE_COVER_LETTER_DOCX
   },
   {
     applicationId: 1000000117,
@@ -115,7 +111,7 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://careers.oracle.com/jobs/#en/sites/jobsearch/job/244410',
     jobSource: 'Company Careers',
     appliedAt: '2026-10-29T09:40:00-05:00',
-    resumeUrl: MOCK_RESUME
+    resumeUrl: FIXTURE_RESUME
   },
   {
     applicationId: 1000000116,
@@ -125,8 +121,8 @@ const TODAYS_APPLICATIONS: Application[] = [
     jobLink: 'https://www.ibm.com/careers/us-en/job/ibm-ai-eng-77011',
     jobSource: 'Referral',
     appliedAt: '2026-10-29T09:20:00-05:00',
-    resumeUrl: MOCK_RESUME,
-    coverLetterUrl: MOCK_COVER_LETTER
+    resumeUrl: FIXTURE_RESUME,
+    coverLetterUrl: FIXTURE_COVER_LETTER
   },
   // Entries 11..25 — generated so the paginator has a believable second page.
   ...generatedFillers()
@@ -159,7 +155,7 @@ function generatedFillers(): Application[] {
     jobSource: i % 2 === 0 ? 'Company Careers' : 'LinkedIn',
     // Decreasing timestamps so order is deterministic.
     appliedAt: `2026-10-29T0${(9 - Math.min(i, 7)).toString().padStart(2, '0')}:${(45 - (i % 10)).toString().padStart(2, '0')}:00-05:00`,
-    resumeUrl: MOCK_RESUME
+    resumeUrl: FIXTURE_RESUME
   }))
 }
 
@@ -175,11 +171,9 @@ function paginate(items: Application[], pageSize: number): Record<string, Applic
 const PAGE_SIZE = 20
 const TOTAL_TODAY = TODAYS_APPLICATIONS.length
 
-export const MOCK_DASHBOARD: DashboardResponse = {
+export const DASHBOARD_FIXTURE: DashboardResponse = {
   studentId: 1000000002,
   date: '2026-10-29',
-  // Mock-mode student profile (same shape as the backend `data.student`).
-  // Only ever served by MockStudentService — live mode never uses it.
   student: {
     firstName: 'John',
     lastName: 'Doe',

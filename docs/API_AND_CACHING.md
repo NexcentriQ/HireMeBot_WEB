@@ -25,7 +25,7 @@ the signed-in student's `studentId` (see "Where the student id comes from").
 
 Only one place in the code requests dashboard data from the backend:
 
-- **`LiveStudentService.getDashboard`** in
+- **`StudentApiService.getDashboard`** in
   [`src/features/student/data/studentService.ts`](../src/features/student/data/studentService.ts)
   — one line that delegates to the HTTP helper:
 
@@ -51,7 +51,9 @@ The signed-in student's id is **not** configuration. It flows like this:
    uses it for the cache key **and** passes it to
    `studentService.getDashboard({ signal, studentId })`. While it is
    `undefined` the query is `enabled: false`: nothing is fetched or cached.
-4. `studentHttpGet` sends it as `X-Dev-Student-Id`.
+4. `studentHttpGet` uses it as a guard (it refuses to call the API without one) and,
+   on the LOCAL dev server only, sends it as `X-Dev-Student-Id`. DEV/PROD identify
+   the student from the Bearer token.
 
 Route guards guarantee an ACTIVE account (so the id exists) before any
 `/student/*` page renders. The account is held in memory only and re-read on
@@ -62,23 +64,23 @@ the dashboard query runs.
 
 - **`studentHttpGet<T>(path, opts)`** in
   [`src/features/student/data/http.ts`](../src/features/student/data/http.ts).
-  - URL built via `joinUrl(apiBaseUrl, path)` — when `apiBaseUrl` is empty
-    (the default when `VITE_API_BASE_URL` is unset in `.env.local`), the
-    URL is **relative** so the browser hits
-    `http://localhost:5173/api/...` and the **Vite dev proxy** (configured
-    in [`vite.config.ts`](../vite.config.ts) `server.proxy['/api']`)
-    forwards to `http://127.0.0.1:3000`.
-  - Headers: `Accept: application/json`,
-    `X-Dev-Student-Id: <studentId>` — the signed-in student's `studentId`
-    from `GET /auth/me` (`useAuth().account.student.studentId`), passed
-    in by the caller. It is **not** read from `.env.local`; the old
-    `VITE_DEV_STUDENT_ID` variable no longer exists. The helper throws
-    before calling `fetch` if no `studentId` is supplied.
-  - `credentials: 'omit'` — dev auth is header-based. No `Authorization`
-    header yet: the dashboard backend does not validate the Cognito token.
-    Switching is a change inside this helper (add
-    `Authorization: Bearer ${await getAccessToken()}`, drop the dev header);
-    the cache key can stay scoped by `studentId`.
+  - URL built via `joinUrl(apiBaseUrl(), path)`. `apiBaseUrl()`
+    ([`src/lib/env.ts`](../src/lib/env.ts)) is `VITE_API_BASE_URL`. In a DEV or
+    PROD bundle it is **mandatory** — if missing, `MissingApiBaseUrlError` is
+    thrown instead of guessing a same-origin or localhost backend. Only LOCAL
+    may leave it empty: the URL is then **relative** and the **Vite dev proxy**
+    (`server.proxy['/api']` in [`vite.config.ts`](../vite.config.ts))
+    forwards to `VITE_API_PROXY_TARGET` (default `http://127.0.0.1:3000`).
+  - Headers: `Accept: application/json` and
+    `Authorization: Bearer <Cognito access token>` (read from Amplify before
+    every call; no token → `ApiError` 401 `NO_SESSION`, no request is made).
+    **LOCAL dev server only** (`import.meta.env.DEV && VITE_APP_ENV=local`):
+    also `X-Dev-Student-Id: <studentId>` for a backend started with `sam local`
+    that has no Cognito authorizer. `import.meta.env.DEV` is the literal
+    `false` in every built bundle, so the header never ships to DEV/PROD
+    (`npm run verify:env` greps the bundles for it). The helper throws before
+    calling `fetch` if no `studentId` is supplied.
+  - `credentials: 'omit'` — auth is header-based (Bearer token), not cookies.
   - `signal` is the `AbortSignal` TanStack Query supplies, so a navigation
     away cancels the in-flight fetch.
   - On a 2xx with `{ success: true, data: T }` → returns `data`.
@@ -93,11 +95,10 @@ A component mounts → calls `useStudentDashboard()` → the hook reads the
 signed-in student's `studentId` from `useAuth().account` → TanStack Query
 decides whether to run the `queryFn` (it is disabled until the id is known) →
 if yes, `queryFn` calls `studentService.getDashboard({ signal, studentId })` →
-the service factory `pickImpl()` picks `LiveStudentService` based on
-`env().STUDENT_API_MODE` → `LiveStudentService.getDashboard` calls
-`studentHttpGet` → `fetch` with `X-Dev-Student-Id` → Vite proxy →
-StudentLambda. Nothing else requests dashboard data from the backend.
-(`MockStudentService` ignores `studentId`.)
+`StudentApiService.getDashboard` calls `studentHttpGet` → `fetch` with the
+Bearer token → the environment's API (`api-dev.` / `api.copilotnora.com`, or
+the Vite proxy locally) → StudentLambda. Nothing else requests dashboard data
+from the backend.
 
 ### Loading / error states
 
@@ -113,7 +114,7 @@ Entirely driven by TanStack Query's query state, consumed in the pages:
 - **Error** — `isError` → an alert card (`DashboardErrorCard` /
   `ApplicationsErrorCard` / `ErrorView`) with the server message and a
   **Retry** button that calls `refetch()`. The dashboard never shows
-  cached mock numbers inside its error state (verified by the test
+  stale or invented numbers inside its error state (verified by the test
   "shows an error state with a Retry action and no fabricated numbers
   when the API fails" in
   [`StudentDashboardPage.test.tsx`](../src/features/student/__tests__/StudentDashboardPage.test.tsx)).
@@ -202,7 +203,7 @@ Five places subscribe to the same key, so TanStack Query dedupes them to
 
 The student's profile is returned **inside** the same
 `GET /api/v1/student/applications` response — there is no profile endpoint
-and no second request. Backend/MySQL is the data source in live mode.
+and no second request. Backend/MySQL is the data source.
 
 ```ts
 // src/features/student/data/apiTypes.ts
@@ -244,10 +245,10 @@ Display rules:
 | Profile name / rows | `firstName`, `lastName`, `email` verbatim; blank values render "Not available" |
 | Phone | `phoneE164` verbatim (no country code is ever added or inferred); `null` → "Not available" |
 | Badge | `phoneVerified === true` → **Verified**; `false` → **Not Verified**; no badge when there is no phone |
-| Loading / error | skeleton / error card with Retry (`refetch()`); never mock identity in live mode |
+| Loading / error | skeleton / error card with Retry (`refetch()`); never a placeholder identity |
 
-Mock mode serves `MOCK_DASHBOARD.student` (John Doe) through the same
-`MockStudentService`; live mode never falls back to it.
+There is no placeholder profile: when the request fails the UI shows the
+error state, not a made-up student.
 
 ### Navigating between dashboard pages
 
@@ -434,64 +435,41 @@ No cross-day search — the dashboard endpoint only returns today's rows.
 
 ---
 
-## 5. Mock vs. live mode
+## 5. Data source: the real backend only
 
-### How the switch works
+There is **no mock or sample-data mode** and no environment switch for one.
+`VITE_STUDENT_API_MODE` was removed; the build and the dev server fail if it
+is still set (see `REMOVED_VARS` in [`config/envRules.ts`](../config/envRules.ts)).
 
-- [`src/lib/env.ts`](../src/lib/env.ts) exports a lazy `env()` function
-  that reads `import.meta.env.VITE_STUDENT_API_MODE` on every call
-  (`'live'` → live; anything else, including unset, → `'mock'`). Lazy
-  evaluation is important so Vitest can switch modes per test via
-  `vi.stubEnv`.
 - [`src/features/student/data/studentService.ts`](../src/features/student/data/studentService.ts)
-  exposes a thin facade whose `getDashboard` runs `pickImpl()` on every
-  call:
+  exposes `studentService.getDashboard`, a thin wrapper over
+  `StudentApiService`, which calls the HTTP helper. That is the only
+  implementation.
+- Which backend is used is decided by the environment, never by a runtime
+  switch: DEV bundles use `https://api-dev.copilotnora.com`, PROD bundles use
+  `https://api.copilotnora.com`, LOCAL uses localhost / the Vite proxy. The
+  build rejects a bundle whose URL belongs to another environment.
+- Authentication is the Cognito Bearer access token in every environment.
+  The backend (API Gateway Cognito authorizer) must reject calls without one
+  and derive the student from the verified token — never from a client-sent id.
+- `X-Dev-Student-Id` exists only for the LOCAL dev server (see §2) and is
+  compiled out of DEV/PROD bundles.
 
-  ```ts
-  function pickImpl(): StudentService {
-    const mode = env().STUDENT_API_MODE
-    if (!cachedImpl || cachedMode !== mode) {
-      cachedImpl = mode === 'live' ? new LiveStudentService() : new MockStudentService()
-      cachedMode = mode
-    }
-    return cachedImpl
-  }
-  ```
+### Does an API failure ever cause placeholder data to appear?
 
-- `MockStudentService.getDashboard` returns `structuredClone(MOCK_DASHBOARD)`
-  from
-  [`src/features/student/data/mockApplications.ts`](../src/features/student/data/mockApplications.ts)
-  — same shape as the real response, zero network.
-- `LiveStudentService.getDashboard` calls the HTTP wrapper.
+**No.** `StudentApiService` throws `ApiError` on any non-success. TanStack
+Query flips the hook to `isError`, and pages render the error card with a
+Retry button. There is no fallback data anywhere in `src/`; the dashboard
+fixture used by unit tests lives in `src/test/` (never imported by app code,
+so it is not in any bundle — `npm run verify:env` checks the bundles for it).
 
-### How the frontend picks
+### How the tests run without a backend
 
-Only `env().STUDENT_API_MODE`. Nothing else. When `.env.local` sets it to
-`live`, data is read from the real backend; when unset or `mock`, the
-in-process `MOCK_DASHBOARD` is used.
-
-### Live mode is restricted to local development
-
-Two guards prevent an accidentally-public deployment that would ship with
-the dev-only `X-Dev-Student-Id` header:
-
-1. **Build-time** — [`vite.config.ts`](../vite.config.ts) refuses to
-   produce a production bundle if `VITE_STUDENT_API_MODE=live` is set.
-2. **Runtime** — [`src/lib/env.ts`](../src/lib/env.ts) `assertLiveEnv()`
-   throws `InsecureLiveModeError` if a built bundle is running in prod
-   (`import.meta.env.DEV === false`) with live mode configured. The
-   error surfaces in the Dashboard error card so the mis-config is
-   impossible to miss.
-
-Both are verified by [`src/lib/__tests__/env.test.ts`](../src/lib/__tests__/env.test.ts).
-
-### Does an API failure ever cause mock data to appear in live mode?
-
-**No.** `LiveStudentService` throws `ApiError` on any non-success.
-TanStack Query flips the hook to `isError`. Pages render the error card
-with a Retry button. There is no `try/catch { return MOCK_DASHBOARD }`
-anywhere in the live path — grep for `MOCK_DASHBOARD` in `src/`: it is
-imported only by `MockStudentService` and by test files.
+Unit tests cannot call the real API, so `src/test/setup.ts` installs an
+in-memory fake of the dashboard endpoint as the global `fetch`
+([`fakeStudentDashboardApi.ts`](../src/test/fakeStudentDashboardApi.ts)). The
+real `studentHttpGet` (URL, Bearer token, envelope parsing) runs against it,
+and it answers 401 without a valid token like the real API.
 
 ---
 
@@ -525,32 +503,30 @@ useQuery({
        studentService.getDashboard({ signal, studentId })
                 │
                 ▼
-       pickImpl()  — reads env().STUDENT_API_MODE
+       StudentApiService
                 │
-                ├── 'mock' → MockStudentService → structuredClone(MOCK_DASHBOARD)  [no network]
+                ▼
+     studentHttpGet<T>('/api/v1/student/applications', {signal, studentId})
                 │
-                └── 'live' → LiveStudentService
-                                │
-                                ▼
-                     studentHttpGet<T>('/api/v1/student/applications', {signal})
-                                │
-                                ▼
-                     fetch(url, {
-                        method: 'GET',
-                        headers: { Accept: 'application/json',
-                                   'X-Dev-Student-Id': String(studentId) },
-                        credentials: 'omit',
-                        signal
-                     })
-                                │
-                                ▼
-                     Vite dev proxy /api  →  http://127.0.0.1:3000
-                                │
-                                ▼
-                            StudentLambda  (one invocation)
-                                │
-                                ├── 200 { success:true, data } → return data
-                                └── else → throw ApiError  → isError, show Retry card
+                ▼
+     fetch(`${apiBaseUrl()}/api/v1/student/applications`, {
+        method: 'GET',
+        headers: { Accept: 'application/json',
+                   Authorization: 'Bearer <Cognito access token>' },
+        credentials: 'omit',
+        signal
+     })
+                │
+                ▼
+     DEV  → https://api-dev.copilotnora.com
+     PROD → https://api.copilotnora.com
+     LOCAL → Vite dev proxy /api → VITE_API_PROXY_TARGET (default http://127.0.0.1:3000)
+                │
+                ▼
+            StudentLambda  (one invocation)
+                │
+                ├── 200 { success:true, data } → return data
+                └── else → throw ApiError  → isError, show Retry card
 ```
 
 ---
@@ -573,10 +549,10 @@ useQuery({
 | 12 | Recruiter creates new applications mid-session | **No** (until the hourly refetch or one of #6, #8, #10, #11, or stale + new mount) | no push; only the hourly `refetchInterval` |
 | 13 | Student logs out and signs back in as same student | **Yes — 1** | `removeQueries(['student-dashboard'])` in `clearSessionState()` on logout clears cache |
 | 14 | Student A logs out, Student B logs in on same device | **Yes — 1** (for Student B) | same cache removal; new fetch with Student B's `studentId` from `/auth/me` |
-| 15 | API returns 503 / network error | **Yes** (one call that fails) + possibly one retry (`retry: 1` default) | `isError` → red card with Retry button; **no mock fallback** |
+| 15 | API returns 503 / network error | **Yes** (one call that fails) + possibly one retry (`retry: 1` default) | `isError` → red card with Retry button; **no placeholder fallback** |
 | 16 | Clicking Retry after an error | **Yes — 1** | `refetch()` |
 | 17 | Visiting Notifications / Profile only | **No** | `useStudentDashboard` is also mounted at `StudentLayout`, so the first entry into `/student` does trigger scenario #1, but staying inside the student shell afterward does not add any calls |
-| 18 | `VITE_STUDENT_API_MODE=mock` (default) | **No** | `MockStudentService` returns in-process `MOCK_DASHBOARD` |
+| 18 | Signed out / no Cognito access token | **No** | `studentHttpGet` throws `ApiError` 401 `NO_SESSION` before any request; guards route to login |
 | 19 | Dashboard → Profile (or opening the Profile page while the dashboard cache is fresh) | **No** | `useStudentProfile` is a selector over the shared dashboard query; `data.student` is already cached |
 | 20 | Hard-refresh / deep link straight to `/student/profile` | **Yes — 1** | cold cache; the one dashboard fetch also carries `data.student` |
 | 21 | Student switch on the same device | **Yes — 1** (for the new student) | cache is keyed per `studentId` and cleared on logout / identity change, so the previous profile is never shown |
@@ -588,17 +564,10 @@ useQuery({
 - No WebSocket / SSE / push to notify the student of recruiter-created rows.
 - No shared SW cache for `/api/*` responses — explicitly denylisted AND
   pinned to a `NetworkOnly` runtime caching rule (defense in depth).
-- No Bearer token on the dashboard call yet: the signed-in student's
-  `studentId` is sent in the dev-only `X-Dev-Student-Id` header until the
-  dashboard backend accepts the Cognito access token.
-- Live mode is intentionally blocked at build-time AND run-time in a
-  production bundle until the dev-only `X-Dev-Student-Id` header is
-  replaced by Cognito/JWT.
 
-Each of the above is a one-line change in
-[`useStudentDashboard.ts`](../src/features/student/hooks/useStudentDashboard.ts),
-[`vite.config.ts`](../vite.config.ts), or
-[`env.ts`](../src/lib/env.ts) when the time comes to turn it on.
+Each of the above is a small change in
+[`useStudentDashboard.ts`](../src/features/student/hooks/useStudentDashboard.ts)
+or [`vite.config.ts`](../vite.config.ts) when the time comes to turn it on.
 
 ### Service worker — explicit guarantees for `/api/*`
 

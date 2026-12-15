@@ -4,7 +4,7 @@ import { companySlugFor } from '../data/studentService'
 
 /**
  * Lightweight inline company-logo renderer. Avoids depending on remote image
- * sources; well-known HireMeBot sample companies render a stylized monogram
+ * sources; well-known companies render a stylized monogram
  * using their brand color, and anything else falls back to a neutral icon.
  *
  * `slug` is derived from the company name when the caller omits it, which

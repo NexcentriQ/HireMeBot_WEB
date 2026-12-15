@@ -8,7 +8,7 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { ToastProvider } from '@/components/common/ToastProvider'
 import { StudentDashboardPage } from '../pages/StudentDashboardPage'
 import { studentDashboardKey } from '../hooks/useStudentDashboard'
-import { MOCK_DASHBOARD } from '../data/mockApplications'
+import { DASHBOARD_FIXTURE } from '@/test/dashboardFixtures'
 import { studentService } from '../data/studentService'
 import { FAKE_STUDENT_ID } from '@/test/fakeStudentAccountApi'
 
@@ -39,7 +39,7 @@ describe('StudentDashboardPage — refetch-error banner', () => {
     // Pre-seed the cache with the last successful dashboard, then make the
     // next service call reject to simulate a failed background refetch.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    client.setQueryData(studentDashboardKey(FAKE_STUDENT_ID), MOCK_DASHBOARD)
+    client.setQueryData(studentDashboardKey(FAKE_STUDENT_ID), DASHBOARD_FIXTURE)
     const spy = vi
       .spyOn(studentService, 'getDashboard')
       .mockRejectedValue(new Error('Boom from the backend'))
@@ -67,7 +67,7 @@ describe('StudentDashboardPage — refetch-error banner', () => {
     expect(banner).toHaveTextContent(/showing previously loaded data/i)
     expect(banner).toHaveTextContent(/boom from the backend/i)
 
-    // Previously-cached figures are still visible (815 is NOT in the mock —
+    // Previously-cached figures are still visible (815 is NOT in the API payload —
     // 820 is, from monthlyProgress.applied).
     expect(screen.getByText('820')).toBeInTheDocument()
 

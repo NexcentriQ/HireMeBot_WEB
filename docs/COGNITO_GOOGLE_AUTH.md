@@ -5,14 +5,24 @@ Amplify v6) is integrated with the student account API
 (`GET /api/v1/auth/me`, `POST /api/v1/students/register`, see
 `STUDENT_AUTH_API.md`, which is not included in this repository). Google comes
 first for everyone; the backend decides between the dashboard and the signup
-form. Phone OTP is still a **development-only simulation**. The backend
-endpoints are **not deployed** yet (tested locally against `sam local`); see
-[§F](#f-production-readiness).
+form. There is **no phone OTP simulation** any more: no SMS provider exists,
+so every environment shows "SMS verification isn't available yet" and the
+backend stores the phone as unverified. The DEV API is deployed (see
+[`BACKEND.md`](BACKEND.md)); PROD's `api.copilotnora.com` has no DNS record yet;
+see [§F](#f-production-readiness).
 
-The student **dashboard** API is not yet authenticated with the Cognito token.
-In live mode it receives the signed-in student's `studentId` (from
-`GET /auth/me`) in the dev-only `X-Dev-Student-Id` header; there is no student
-ID in `.env.local` any more. See
+> **Read this first — parts of this document are a historical log.** The
+> "before" findings, the change inventory, the test counts and the Vercel
+> checklist describe the repository as it was when each step was written
+> (mock auth service, mock OTP `123456`, mock/live dashboard switch). Those
+> mock features have since been **deleted**: there is no mock mode, no
+> simulated OTP and no sample data in any environment. The current behaviour is
+> in the sections on the flow, dashboard identity and production readiness.
+
+Every student API call, including the **dashboard**, is authenticated with the
+Cognito access token (`Authorization: Bearer …`). Only the LOCAL dev server also
+sends the signed-in student's `studentId` (from `GET /auth/me`) in
+`X-Dev-Student-Id`, for a backend without an authorizer. See
 [Dashboard identity](#dashboard-identity-and-where-state-lives).
 
 | | |
@@ -114,8 +124,7 @@ the current state.*
 | `src/features/auth/services/redirectOutcome.ts` | Records Amplify Hub `signInWithRedirect` / `_failure` events from startup so the callback can't miss them |
 | `src/features/auth/services/redirectIntent.ts` | Remembers flow (`login`/`signup`) + validated return path across the OAuth redirect |
 | `src/features/auth/services/onboardingDraft.ts` | Short-lived Create Account draft (sessionStorage, 30-min TTL) |
-| `src/features/auth/services/phoneVerification.ts` | `PhoneVerificationService` selection: DEV mock vs production "unavailable" |
-| `src/features/auth/services/mockOtpService.ts` | Development-only OTP simulation (`123456`) |
+| `src/features/auth/services/phoneVerification.ts` | `PhoneVerificationService` seam; always "unavailable" (the former dev-only mock OTP service was deleted) |
 | ~~`src/features/auth/services/studentOnboardingApi.ts`~~ | Removed 2026-11-08: replaced by `studentAccountApi.ts` (real `GET /auth/me` + `POST /students/register`) |
 | `src/features/auth/services/studentAccountApi.ts` | Client for `GET /api/v1/auth/me` and `POST /api/v1/students/register`: Bearer access token per attempt, response parsing, error-code mapping, 503 backoff |
 | `src/features/auth/account.ts` | `AccountState` union, `routeForAccount()`, `studentIdFromAccount()` and the shared path constants |
@@ -180,11 +189,11 @@ above), styling, PWA configuration, Java backend, MySQL schema.
 - User-safe error handling
 - Vercel SPA rewrite
 
-**Development-only**
+**Removed**
 
-- Mock OTP `123456`, resend throttle, dev hint. Requires `import.meta.env.DEV`;
-  every method re-checks it, and production bundles do not contain it
-  (verified, §E)
+- The development-only mock OTP (`123456`) and the mock/sample dashboard data.
+  No environment has simulated data; `npm run verify:env` greps every bundle
+  for their markers.
 
 **Deferred (not implemented, by decision)**
 
@@ -215,8 +224,7 @@ GET /api/v1/auth/me     Authorization: Bearer <Cognito ACCESS token>
   ├─ SIGNUP_FORM      → /signup (draft restored only for the same Google sub)
   │                       ↓ validates names, US phone, Terms → draft in sessionStorage
   │                     /verify-phone
-  │                       DEV : mock OTP 123456 (verifies nothing)
-  │                       PROD: "SMS verification isn't available yet" → Continue
+  │                       all environments: "SMS verification isn't available yet" → Continue
   │                       ↓
   │                     POST /api/v1/students/register  {firstName,lastName,phoneNumber,acceptedTerms}
   │                       ├─ 201 data.nextStep → dashboard / pending   (draft cleared)
@@ -323,19 +331,15 @@ The dashboard call needs to know which student it is for. Today:
 2. `useStudentDashboard()` uses it as part of the query key and passes it to
    `studentService.getDashboard({ signal, studentId })`. The query is disabled
    until the id is known.
-3. In live mode `studentHttpGet` sends it as the dev-only
-   `X-Dev-Student-Id` header. In mock mode it is ignored.
+3. `studentHttpGet` (`src/features/student/data/http.ts`) sends
+   `Authorization: Bearer <access token>` in every environment. It uses the id
+   only as a guard (and, on the LOCAL dev server only, as `X-Dev-Student-Id`).
 
 There is no student id in `.env.local` (`VITE_DEV_STUDENT_ID` was removed).
-Live mode is still refused in production builds because that header is not
-authentication.
-
-**When the dashboard backend validates Cognito tokens:** in `studentHttpGet`
-(`src/features/student/data/http.ts`) send
-`Authorization: Bearer ${await getAccessToken()}` and drop the dev header. The
-backend should then derive the student from the token; the frontend does not
-need to send an id at all (the account API already works this way: "identity
-comes only from the token"). The `studentId` can remain in the query key.
+The backend derives the student from the verified token; the frontend never
+relies on a client-supplied id outside LOCAL, and `X-Dev-Student-Id` is
+compiled out of DEV/PROD bundles. The `studentId` remains part of the query
+key so the cache is scoped per student.
 
 ---
 
@@ -352,8 +356,7 @@ comes only from the token"). The `studentId` can remain in the query key.
 | Session expires | Amplify refreshes silently. If refresh fails, the user is cleared and guards redirect to `/login` with the return path. Re-checked when the tab regains focus |
 | Refresh on dashboard | Session restored from Amplify. A splash screen shows until the check finishes (no protected-page flash, no redirect loop) |
 | Logout | State cleared even if the Cognito call fails. The error is recorded |
-| Mock OTP incorrect / incomplete | "Incorrect code" / "Enter the 6-digit code". Verify stays disabled under 6 digits |
-| Mock OTP in production | Not rendered. Service rejects with `PHONE_VERIFICATION_UNAVAILABLE`. Code not in the bundle |
+| Phone verification (no provider) | OTP form not rendered; the screen explains verification is unavailable and offers Continue. The service rejects with `PHONE_VERIFICATION_UNAVAILABLE` in every environment |
 | Duplicate Google clicks | Ref guard + disabled/loading button → exactly one `signInWithRedirect` |
 | Already signed in | `UserAlreadyAuthenticatedException` → resume (success page or dashboard) |
 
@@ -379,10 +382,11 @@ comes only from the token"). The `studentId` can remain in the query key.
   an account-linking key.
 - **Open-redirect protection:** return paths must start with `/student`, and
   `//`, `..`, backslashes, whitespace, and absolute URLs are rejected.
-- **Mock OTP:** guarded by `import.meta.env.DEV` at selection *and* in every
-  method. Its result is `dev-simulated`. No `phone_verified=true` is written
-  anywhere. Legacy `hmb.mock.*` keys (including the old fake
-  `phoneVerified: true` record and the fake session) are purged at startup.
+- **No simulated OTP:** the mock OTP service was deleted. No
+  `phone_verified=true` is written anywhere. Legacy `hmb.mock.*` localStorage
+  keys left by the long-removed mock auth (including its fake
+  `phoneVerified: true` record and fake session) are still purged at startup
+  (`purgeObsoleteLocalAuthState`).
 - **Onboarding draft:** sessionStorage + TTL, no tokens or identifiers. The
   request builder never includes `phoneStep`.
 - **No privileged Cognito APIs in the browser** (no `AdminLinkProviderForUser`,
@@ -455,8 +459,8 @@ Run `npm run dev` and use **http://localhost:5173** (not `127.0.0.1`, not
 `:4173`).
 
 1. **Signup:** `/signup` → fill in the form → Continue → `/verify-phone`
-   shows "Dev-only mock".
-2. **OTP:** enter `000000` → error shown. Enter `123456` → Continue with Google.
+   explains SMS verification isn't available yet.
+2. **Continue** → registers the student (`POST /students/register`).
 3. **Google:** click → the browser goes to Google (not a Cognito-hosted form)
    → choose an allowed test account → returns to `/auth/callback` →
    `GET /auth/me` → the signup form (new student) or the dashboard. After
@@ -492,8 +496,8 @@ Run `npm run dev` and use **http://localhost:5173** (not `127.0.0.1`, not
 |---|---|---|
 | Real SMS OTP verification | Backend/AWS | Requires the AWS paid plan (End User Messaging SMS) or another provider. The frontend seam is `getPhoneVerificationService()` |
 | Secure phone ↔ Google account linking | Backend | Server-side only, after real verification. See below |
-| Deploy the account API | Backend | `GET /api/v1/auth/me` and `POST /api/v1/students/register` are integrated but not deployed. Set `VITE_ACCOUNT_LOOKUP_URL` / `VITE_STUDENT_REGISTRATION_URL` (stack outputs) or `VITE_API_BASE_URL`, and add the production origin to the backend CORS `PortalOrigin` |
-| Server-side authorization | Backend | Verify Cognito JWTs (API Gateway Cognito authorizer or a JWT check in Lambda). Enforce STUDENT role and ownership. Replace `X-Dev-Student-Id` |
+| Deploy the PROD API | Backend | DEV (`api-dev`) is deployed with the Cognito authorizer and correct CORS. PROD `api.copilotnora.com` has no DNS record yet: create the API Gateway custom domain and allow the origin `https://student.copilotnora.com` |
+| Server-side authorization | Backend | The authorizer verifies Cognito JWTs. The Lambda must derive the student from the token, enforce STUDENT role and ownership, and ignore `X-Dev-Student-Id` outside local `sam local` |
 | Production callback / sign-out URLs | You (AWS console + Vercel) | The production URL isn't in the repo. Nothing was registered or assumed |
 | Google OAuth consent screen | You (Google Cloud) | In **Testing** mode only listed test users can sign in. Publish the app for general use |
 
@@ -502,7 +506,7 @@ Run `npm run dev` and use **http://localhost:5173** (not `127.0.0.1`, not
 > `<your-vercel-domain>`, follow
 > [`FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md`](FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md)
 > instead (callback/sign-out URLs are fixed per environment in
-> `.env.development` / `.env.production`; only the three Cognito IDs go into Cloudflare).
+> Cloudflare Pages project variables — the env files are no longer committed).
 
 ### Before the first production deployment
 
@@ -522,7 +526,7 @@ Run `npm run dev` and use **http://localhost:5173** (not `127.0.0.1`, not
    | `VITE_COGNITO_SIGNOUT_URL` | `https://<your-vercel-domain>/` |
    | `VITE_ACCOUNT_LOOKUP_URL` | stack output `AccountLookupUrl` (or set `VITE_API_BASE_URL`) |
    | `VITE_STUDENT_REGISTRATION_URL` | stack output `StudentRegistrationUrl` |
-   | `VITE_STUDENT_API_MODE` | optional — defaults to `mock` (live mode is refused in production builds) |
+   | `VITE_STUDENT_API_MODE` | **removed** — must not be set (the build fails if it is) |
 
    `VITE_*` values are embedded at **build time**, so redeploy after
    changing them. Vercel **preview** deployments use per-deployment URLs.
@@ -555,14 +559,12 @@ origin `http://localhost:5173`), or leave it empty to go through the Vite
 
 Still open:
 
-- The student **dashboard** API (`src/features/student/data/http.ts`) still
-  uses the dev-only `X-Dev-Student-Id` header in live mode. The header value
-  is the signed-in student's `studentId` from `GET /auth/me`
-  (`account.student.studentId`), not an environment variable. Switch it to
-  `Authorization: Bearer ${await getAccessToken()}` once that API validates
-  Cognito tokens (see [Dashboard identity](#dashboard-identity-and-where-state-lives)).
+- The student **dashboard** API (`src/features/student/data/http.ts`) now sends
+  `Authorization: Bearer <access token>` like the account API. Confirm with a
+  real signed-in user that the deployed dashboard Lambda resolves the student
+  from the token (see [Dashboard identity](#dashboard-identity-and-where-state-lives)).
   Its error envelope uses `error`, not `code`.
-- Phone ownership is not verified (mock / deferred). The backend stores the
+- Phone ownership is not verified (verification is deferred). The backend stores the
   phone as unverified; the frontend never sends OTP values or a verified flag.
 
 **Account linking rules (future, server-side only).** Two real verified

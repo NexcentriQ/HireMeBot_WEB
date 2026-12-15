@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * Live-mode tests for the HTTP layer. Env is stubbed into live mode BEFORE
- * each test and the modules under test are dynamically re-imported so they
- * pick up the stubbed values.
+ * Tests for the HTTP layer of the student API (the only data source — there is
+ * no mock implementation). Env is stubbed BEFORE each test and the modules
+ * under test are dynamically re-imported so they pick up the stubbed values.
+ * `fetch` is replaced per test; the default fake backend from src/test/setup.ts
+ * is used by the rest of the suite.
  */
-describe('LiveStudentService / studentHttpGet', () => {
+describe('StudentApiService / studentHttpGet', () => {
   beforeEach(() => {
     vi.resetModules()
-    vi.stubEnv('VITE_STUDENT_API_MODE', 'live')
     vi.stubEnv('VITE_API_BASE_URL', 'http://127.0.0.1:3000')
+    vi.stubEnv('VITE_APP_ENV', 'local')
     vi.doMock('@/features/auth/services/authService', () => ({
       getAccessToken: vi.fn().mockResolvedValue('test-access-token')
     }))
@@ -69,8 +71,8 @@ describe('LiveStudentService / studentHttpGet', () => {
         )
       )
 
-    const { LiveStudentService } = await import('../studentService')
-    const svc = new LiveStudentService()
+    const { StudentApiService } = await import('../studentService')
+    const svc = new StudentApiService()
     await svc.getDashboard({ studentId: 1000000002 })
 
     expect(fetchSpy).toHaveBeenCalledTimes(1)
@@ -86,6 +88,31 @@ describe('LiveStudentService / studentHttpGet', () => {
     expect(init!.method).toBe('GET')
   })
 
+  it.each(['development', 'production'] as const)(
+    'DEV/PROD (%s) calls its own API with the Bearer token only — never the dev student header',
+    async (environment) => {
+      const api = environment === 'development' ? 'https://api-dev.copilotnora.com' : 'https://api.copilotnora.com'
+      vi.stubEnv('VITE_APP_ENV', environment)
+      vi.stubEnv('VITE_API_BASE_URL', api)
+      // Even if a bundle were somehow built with DEV semantics, a deployed
+      // environment must not send the header.
+      vi.stubEnv('DEV', true)
+      const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: {} }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+      const { StudentApiService } = await import('../studentService')
+      await new StudentApiService().getDashboard({ studentId: 1000000002 })
+
+      expect(String(fetchSpy.mock.calls[0]![0])).toBe(`${api}/api/v1/student/applications`)
+      const headers = new Headers(fetchSpy.mock.calls[0]![1]!.headers as HeadersInit)
+      expect(headers.get('X-Dev-Student-Id')).toBeNull()
+      expect(headers.get('Authorization')).toBe('Bearer test-access-token')
+    }
+  )
+
   it('does not send the dev student header from a built (non-DEV) bundle', async () => {
     vi.stubEnv('DEV', false)
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
@@ -94,15 +121,16 @@ describe('LiveStudentService / studentHttpGet', () => {
         headers: { 'content-type': 'application/json' }
       })
     )
-    const { LiveStudentService } = await import('../studentService')
-    await new LiveStudentService().getDashboard({ studentId: 1000000002 })
+    const { StudentApiService } = await import('../studentService')
+    await new StudentApiService().getDashboard({ studentId: 1000000002 })
 
     const headers = new Headers(fetchSpy.mock.calls[0]![1]!.headers as HeadersInit)
     expect(headers.get('X-Dev-Student-Id')).toBeNull()
     expect(headers.get('Authorization')).toBe('Bearer test-access-token')
   })
 
-  it('sends the studentId it is given, whatever the environment says', async () => {
+  it('LOCAL dev server sends the studentId it is given, whatever the environment says', async () => {
+    vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_DEV_STUDENT_ID', '999') // legacy variable must have no effect
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ success: true, data: {} }), {
@@ -111,18 +139,46 @@ describe('LiveStudentService / studentHttpGet', () => {
       })
     )
 
-    const { LiveStudentService } = await import('../studentService')
-    await new LiveStudentService().getDashboard({ studentId: 1000000007 })
+    const { StudentApiService } = await import('../studentService')
+    await new StudentApiService().getDashboard({ studentId: 1000000007 })
 
     const headers = new Headers(fetchSpy.mock.calls[0]![1]!.headers as HeadersInit)
     expect(headers.get('X-Dev-Student-Id')).toBe('1000000007')
   })
 
+  it.each(['development', 'production'] as const)(
+    'a %s bundle without VITE_API_BASE_URL refuses to guess a backend (no same-origin fallback)',
+    async (environment) => {
+      vi.stubEnv('VITE_APP_ENV', environment)
+      vi.stubEnv('VITE_API_BASE_URL', '')
+      const fetchSpy = vi.spyOn(global, 'fetch')
+      const { StudentApiService } = await import('../studentService')
+      const { MissingApiBaseUrlError } = await import('@/lib/env')
+      await expect(new StudentApiService().getDashboard({ studentId: 1000000002 })).rejects.toBeInstanceOf(
+        MissingApiBaseUrlError
+      )
+      expect(fetchSpy).not.toHaveBeenCalled()
+    }
+  )
+
+  it('signed out (no access token): fails with a 401 ApiError and never calls the backend', async () => {
+    vi.doMock('@/features/auth/services/authService', () => ({ getAccessToken: vi.fn().mockResolvedValue(null) }))
+    const fetchSpy = vi.spyOn(global, 'fetch')
+    const { StudentApiService } = await import('../studentService')
+    const { ApiError } = await import('../http')
+    await expect(new StudentApiService().getDashboard({ studentId: 1000000002 })).rejects.toMatchObject({
+      status: 401,
+      code: 'NO_SESSION'
+    })
+    expect(ApiError).toBeDefined()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('refuses to call the backend without a student id', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch')
 
-    const { LiveStudentService } = await import('../studentService')
-    await expect(new LiveStudentService().getDashboard()).rejects.toThrow(/student id is required/i)
+    const { StudentApiService } = await import('../studentService')
+    await expect(new StudentApiService().getDashboard()).rejects.toThrow(/student id is required/i)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -158,8 +214,8 @@ describe('LiveStudentService / studentHttpGet', () => {
         )
       )
 
-      const { LiveStudentService } = await import('../studentService')
-      const result = await new LiveStudentService().getDashboard({ studentId: 1000000002 })
+      const { StudentApiService } = await import('../studentService')
+      const result = await new StudentApiService().getDashboard({ studentId: 1000000002 })
 
       expect(result.student).toEqual(student)
       // Exactly one request, to the existing dashboard endpoint — never a profile endpoint.
@@ -171,7 +227,7 @@ describe('LiveStudentService / studentHttpGet', () => {
     }
   )
 
-  it('live mode never falls back to mock profile data when the backend fails', async () => {
+  it('never falls back to placeholder data when the backend fails', async () => {
     vi.spyOn(global, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -193,7 +249,7 @@ describe('LiveStudentService / studentHttpGet', () => {
     } catch (e) {
       caught = e
     }
-    expect(resolved).toBeUndefined() // no mock dashboard handed back
+    expect(resolved).toBeUndefined() // no placeholder dashboard handed back
     expect(caught).toBeInstanceOf(ApiError)
     expect((caught as InstanceType<typeof ApiError>).status).toBe(503)
   })
@@ -210,9 +266,9 @@ describe('LiveStudentService / studentHttpGet', () => {
       )
     )
 
-    const { LiveStudentService } = await import('../studentService')
+    const { StudentApiService } = await import('../studentService')
     const { ApiError } = await import('../http')
-    const svc = new LiveStudentService()
+    const svc = new StudentApiService()
     let caught: unknown
     try {
       await svc.getDashboard({ studentId: 1000000002 })
@@ -227,9 +283,9 @@ describe('LiveStudentService / studentHttpGet', () => {
   it('wraps a network failure as a status-0 ApiError', async () => {
     vi.spyOn(global, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
 
-    const { LiveStudentService } = await import('../studentService')
+    const { StudentApiService } = await import('../studentService')
     const { ApiError } = await import('../http')
-    const svc = new LiveStudentService()
+    const svc = new StudentApiService()
     let caught: unknown
     try {
       await svc.getDashboard({ studentId: 1000000002 })

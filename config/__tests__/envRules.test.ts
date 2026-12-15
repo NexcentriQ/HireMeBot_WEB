@@ -168,21 +168,31 @@ describe('validateBuildEnv — missing / invalid configuration', () => {
 })
 
 describe('validateBuildEnv — safety guards', () => {
-  it('allows live mode in every build (it authenticates with the Cognito Bearer token)', () => {
-    const cases: Array<[string, RawEnv]> = [
-      ['localdev', localEnv()],
-      ['development', devEnv()],
-      ['production', prodEnv()]
-    ]
-    for (const [mode, env] of cases) {
-      expect(build(mode, { ...env, VITE_STUDENT_API_MODE: 'live' })).toEqual([])
-      expect(build(mode, { ...env, VITE_STUDENT_API_MODE: 'mock' })).toEqual([])
+  it.each(['mock', 'live', 'anything'])(
+    'rejects the removed VITE_STUDENT_API_MODE=%s in every mode — there is no mock/sample-data mode',
+    (value) => {
+      const cases: Array<[string, RawEnv]> = [
+        ['localdev', localEnv()],
+        ['development', devEnv()],
+        ['production', prodEnv()]
+      ]
+      for (const [mode, env] of cases) {
+        const withSwitch = { ...env, VITE_STUDENT_API_MODE: value }
+        expect(build(mode, withSwitch).join('\n')).toMatch(/VITE_STUDENT_API_MODE was removed/)
+        // …for the dev server too, so a stale .env.local cannot silently look like a mode.
+        expect(
+          validateBuildEnv(withSwitch, { command: 'serve', mode }).join('\n')
+        ).toMatch(/VITE_STUDENT_API_MODE was removed/)
+      }
     }
+  )
+  it('accepts the valid configuration of every environment (no mode variable at all)', () => {
+    expect(build('localdev', localEnv())).toEqual([])
+    expect(build('development', devEnv())).toEqual([])
+    expect(build('production', prodEnv())).toEqual([])
   })
-  it('does not flag live mode for the dev server (serve)', () => {
-    expect(
-      validateBuildEnv({ ...localEnv(), VITE_STUDENT_API_MODE: 'live' }, { command: 'serve', mode: 'localdev' })
-    ).toEqual([])
+  it('treats a blank VITE_STUDENT_API_MODE as unset', () => {
+    expect(build('production', { ...prodEnv(), VITE_STUDENT_API_MODE: '' })).toEqual([])
   })
   it('rejects secret-looking and dev-only VITE_ variables without printing values', () => {
     const errors = build(

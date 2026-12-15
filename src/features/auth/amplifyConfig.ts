@@ -5,7 +5,7 @@ import { sessionStorage } from 'aws-amplify/utils'
 import 'aws-amplify/auth/enable-oauth-listener'
 import { cognitoEnv, missingCognitoEnv, type CognitoEnv } from '@/lib/env'
 import { startRedirectOutcomeRecorder } from './services/redirectOutcome'
-import { purgeLegacyMockAuthStorage } from './services/onboardingDraft'
+import { purgeObsoleteLocalAuthState } from './services/onboardingDraft'
 
 /** Must match the scopes allowed on the Cognito app client. */
 export const COGNITO_OAUTH_SCOPES = ['openid', 'email']
@@ -49,7 +49,7 @@ let initResult: AuthInitResult | null = null
 export function initializeAuth(): AuthInitResult {
   if (initResult) return initResult
 
-  purgeLegacyMockAuthStorage()
+  purgeObsoleteLocalAuthState()
 
   const env = cognitoEnv()
   const missing = missingCognitoEnv(env)

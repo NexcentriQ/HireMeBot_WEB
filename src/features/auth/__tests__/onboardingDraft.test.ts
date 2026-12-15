@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_TTL_MS,
-  purgeLegacyMockAuthStorage,
+  purgeObsoleteLocalAuthState,
   readOnboardingDraft,
   saveOnboardingDraft,
   updateOnboardingPhoneStep
@@ -68,17 +68,17 @@ describe('onboarding draft', () => {
 
   it('updates only the phone step and resets it when Create Account is resubmitted', () => {
     saveOnboardingDraft(input)
-    expect(updateOnboardingPhoneStep('dev-simulated')?.phoneStep).toBe('dev-simulated')
+    expect(updateOnboardingPhoneStep('checked')?.phoneStep).toBe('checked')
     expect(saveOnboardingDraft(input).phoneStep).toBe('pending')
     clearOnboardingDraft()
     expect(updateOnboardingPhoneStep('deferred')).toBeNull()
   })
 
-  it('purges the legacy mock session and fake verified registration from localStorage', () => {
+  it('purges the obsolete local session and fake verified registration from localStorage', () => {
     window.localStorage.setItem('hmb.mock.user', '{"activated":true}')
     window.localStorage.setItem('hmb.mock.pendingRegistration', '{"phoneVerified":true}')
     window.localStorage.setItem('hiremebot-theme', 'dark')
-    purgeLegacyMockAuthStorage()
+    purgeObsoleteLocalAuthState()
     expect(window.localStorage.getItem('hmb.mock.user')).toBeNull()
     expect(window.localStorage.getItem('hmb.mock.pendingRegistration')).toBeNull()
     expect(window.localStorage.getItem('hiremebot-theme')).toBe('dark')

@@ -158,16 +158,14 @@ function DashboardLoaded({
       </div>
 
       {/*
-        Preview tiles. Values are sample placeholders (NOT returned by the
-        V1 backend). The "Coming Soon" pill + click-through dialog make the
-        preview nature explicit; the number is retained purely for the
-        intended visual rhythm of the dashboard.
+        Preview tiles. The backend does not return these figures yet, so no
+        number is shown — only the "Coming Soon" pill and a click-through
+        dialog. Never render placeholder values here.
       */}
       <div className="grid grid-cols-4 gap-2">
         <StatisticsCard
           icon={Clock}
           iconColor="#f59e0b"
-          value={126}
           label="In Review"
           isPreview
           onClick={() => onPreview('inReview')}
@@ -175,7 +173,6 @@ function DashboardLoaded({
         <StatisticsCard
           icon={Calendar}
           iconColor="hsl(var(--primary))"
-          value={8}
           label="Interviews"
           isPreview
           onClick={() => onPreview('interviews')}
@@ -183,7 +180,6 @@ function DashboardLoaded({
         <StatisticsCard
           icon={Trophy}
           iconColor="#eab308"
-          value={2}
           label="Offers"
           isPreview
           onClick={() => onPreview('offers')}
@@ -191,7 +187,6 @@ function DashboardLoaded({
         <StatisticsCard
           icon={XCircle}
           iconColor="hsl(var(--destructive))"
-          value={54}
           label="Rejected"
           isPreview
           onClick={() => onPreview('rejected')}

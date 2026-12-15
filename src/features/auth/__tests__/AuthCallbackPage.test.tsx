@@ -93,12 +93,12 @@ describe('AuthCallbackPage', () => {
     setFakeCognitoUser({ sub: 'new' })
     setFakeAccount('new', { type: 'unregistered' })
     saveOnboardingDraft({ ownerSub: 'new', firstName: 'Ada', lastName: 'L', phoneE164: '+17135551234', acceptedTerms: true })
-    updateOnboardingPhoneStep('dev-simulated')
+    updateOnboardingPhoneStep('checked')
     renderCallback()
     expect(await screen.findByText('signup-page')).toBeInTheDocument()
     expect(readOnboardingDraft('new')?.firstName).toBe('Ada')
     // Google sign-in never turns the simulated phone step into a verification.
-    expect(readOnboardingDraft('new')?.phoneStep).toBe('dev-simulated')
+    expect(readOnboardingDraft('new')?.phoneStep).toBe('checked')
   })
 
   it('discards the draft when the user comes back with a different Google account', async () => {
@@ -179,7 +179,7 @@ describe('AuthCallbackPage', () => {
   it('explains a cancelled Google sign-in and lets the user retry from the right screen', async () => {
     const user = userEvent.setup()
     saveOnboardingDraft({ ownerSub: 'sub-1', firstName: 'Ada', lastName: 'L', phoneE164: '+17135551234', acceptedTerms: true })
-    updateOnboardingPhoneStep('dev-simulated')
+    updateOnboardingPhoneStep('checked')
     saveRedirectIntent('signup')
     renderCallback({ search: '?error=access_denied&error_description=User+cancelled+the+login' })
     expect(await screen.findByText('Sign-in incomplete')).toBeInTheDocument()

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { resetFakeAmplifyAuth } from './fakeAmplifyAuth'
 import { resetFakeStudentAccountApi } from './fakeStudentAccountApi'
+import { installFakeStudentDashboardApi } from './fakeStudentDashboardApi'
 
 // Every test talks to an in-memory fake instead of real Amazon Cognito.
 vi.mock('aws-amplify/auth', () => import('./fakeAmplifyAuth'))
@@ -21,9 +22,10 @@ afterEach(() => {
   window.localStorage.clear()
   window.sessionStorage.clear()
   resetFakeAmplifyAuth()
-  // Clear any `vi.stubEnv` set by individual tests so one test's live-mode
-  // stubs can't leak into the next (otherwise .env.local's "live" wins).
+  // Clear any `vi.stubEnv` / `vi.stubGlobal` set by individual tests so one
+  // test's stubs can't leak into the next.
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 beforeEach(() => {
@@ -31,10 +33,10 @@ beforeEach(() => {
   // an in-memory backend. Signed-in fake users default to ACTIVE students.
   resetFakeStudentAccountApi()
 
-  // Force mock mode by default across every test file. Individual tests
-  // (e.g. liveStudentService.test.ts) opt in to live by re-stubbing.
-  // Must happen BEFORE the test imports touch `env()` for the first time.
-  vi.stubEnv('VITE_STUDENT_API_MODE', 'mock')
+  // Student dashboard API (GET /api/v1/student/applications) answers from an
+  // in-memory backend through the global `fetch`; the real HTTP code runs.
+  installFakeStudentDashboardApi()
+  // Same-origin relative URLs; DEV/PROD URL handling is tested explicitly.
   vi.stubEnv('VITE_API_BASE_URL', '')
 
   // Deterministic Cognito config matching jsdom's default origin

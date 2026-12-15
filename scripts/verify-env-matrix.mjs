@@ -19,15 +19,41 @@ const viteBin = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')
 
 const DEV_API = 'https://api-dev.copilotnora.com'
 const PROD_API = 'https://api.copilotnora.com'
+const DEV_APP = 'https://student-dev.copilotnora.com'
+const PROD_APP = 'https://student.copilotnora.com'
 const FAKE_COGNITO = {
   VITE_COGNITO_USER_POOL_ID: 'us-east-1_TestPool1',
   VITE_COGNITO_CLIENT_ID: 'testclientid0123',
   VITE_COGNITO_DOMAIN: 'nora-test.auth.us-east-1.amazoncognito.com'
 }
+// DEV / PROD / LOCAL values are NOT committed any more (Cloudflare project
+// variables / a developer's .env.local), so every scenario supplies the full set
+// itself. Real process variables outrank env files in Vite, which keeps the
+// result independent of any .env.local on the machine.
+const DEV_ENV = {
+  ...FAKE_COGNITO,
+  VITE_APP_ENV: 'development',
+  VITE_API_BASE_URL: DEV_API,
+  VITE_COGNITO_REDIRECT_URL: `${DEV_APP}/auth/callback`,
+  VITE_COGNITO_SIGNOUT_URL: `${DEV_APP}/login`
+}
+const PROD_ENV = {
+  ...FAKE_COGNITO,
+  VITE_APP_ENV: 'production',
+  VITE_API_BASE_URL: PROD_API,
+  VITE_COGNITO_REDIRECT_URL: `${PROD_APP}/auth/callback`,
+  VITE_COGNITO_SIGNOUT_URL: `${PROD_APP}/login`
+}
+const LOCAL_ENV = {
+  VITE_APP_ENV: 'local',
+  VITE_API_BASE_URL: 'http://127.0.0.1:3000',
+  VITE_COGNITO_REDIRECT_URL: 'http://localhost:5173/auth/callback',
+  VITE_COGNITO_SIGNOUT_URL: 'http://localhost:5173/login'
+}
 // Blank the optional variables a developer's git-ignored .env.local may define,
 // so scenarios are reproducible on any machine (Cloudflare has no .env.local).
 const BASE = {
-  VITE_STUDENT_API_MODE: 'mock',
+  VITE_STUDENT_API_MODE: '',
   VITE_DEV_STUDENT_ID: '',
   VITE_API_PROXY_TARGET: '',
   VITE_ACCOUNT_LOOKUP_URL: '',
@@ -43,6 +69,17 @@ const FORBIDDEN = {
   production: [/api-dev\.copilotnora\.com/, /student-dev\.copilotnora\.com/, /127\.0\.0\.1:3000/, /localhost:(3000|5173|8080)/]
 }
 const EXPECTED = { local: null, development: DEV_API, production: PROD_API }
+/**
+ * No bundle (any environment) may contain placeholder/sample data, a mock mode,
+ * or the dev-only student header. These strings come from the removed mock layer
+ * and from the test-only fixtures.
+ */
+const NO_MOCK_MARKERS = [
+  ['mock student service', /MockStudentService|STUDENT_API_MODE|VITE_STUDENT_API_MODE/],
+  ['fixture/sample dashboard data', /john\.doe@example\.com|files\.example\.test|sample-resume|sample-cover-letter/],
+  ['simulated OTP code', /DEV_MOCK_OTP|dev-simulated/],
+  ['dev-only student header', /X-Dev-Student-Id/]
+]
 const SECRET_PATTERNS = [
   ['AWS access key id', /AKIA[0-9A-Z]{16}/],
   ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
@@ -51,37 +88,26 @@ const SECRET_PATTERNS = [
 ]
 
 const scenarios = [
-  { name: 'LOCAL, valid localhost config', mode: 'localdev', env: { VITE_API_BASE_URL: 'http://127.0.0.1:3000' }, expect: 'pass', bundle: 'local' },
-  { name: 'DEV, correct DEV API', mode: 'development', env: { ...FAKE_COGNITO }, expect: 'pass', bundle: 'development' },
-  { name: 'PROD, correct PROD API', mode: 'production', env: { ...FAKE_COGNITO }, expect: 'pass', bundle: 'production' },
-  { name: 'DEV with PROD API', mode: 'development', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: PROD_API }, expect: 'fail', match: /VITE_API_BASE_URL points to the PROD environment/ },
-  { name: 'PROD with DEV API', mode: 'production', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: DEV_API }, expect: 'fail', match: /VITE_API_BASE_URL points to the DEV environment/ },
-  { name: 'PROD with localhost API', mode: 'production', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: 'http://127.0.0.1:3000' }, expect: 'fail', match: /VITE_API_BASE_URL points to a localhost address/ },
-  { name: 'DEV with localhost API', mode: 'development', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: 'http://localhost:8080' }, expect: 'fail', match: /VITE_API_BASE_URL points to a localhost address/ },
-  { name: 'Missing required variable (VITE_API_BASE_URL)', mode: 'production', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: '' }, expect: 'fail', match: /VITE_API_BASE_URL is required/ },
-  { name: 'Missing required variable (VITE_COGNITO_CLIENT_ID)', mode: 'development', env: { ...FAKE_COGNITO, VITE_COGNITO_CLIENT_ID: '' }, expect: 'fail', match: /VITE_COGNITO_CLIENT_ID is required/ },
-  { name: 'Missing VITE_APP_ENV', mode: 'production', env: { ...FAKE_COGNITO, VITE_APP_ENV: '' }, expect: 'fail', match: /VITE_APP_ENV is missing/ },
-  { name: 'Invalid application environment', mode: 'production', env: { ...FAKE_COGNITO, VITE_APP_ENV: 'staging' }, expect: 'fail', match: /not a supported value/ },
-  {
-    name: 'PROD build with DEV environment and DEV API',
-    mode: 'production',
-    env: {
-      ...FAKE_COGNITO,
-      VITE_APP_ENV: 'development',
-      VITE_API_BASE_URL: DEV_API,
-      VITE_COGNITO_REDIRECT_URL: 'https://student-dev.copilotnora.com/auth/callback',
-      VITE_COGNITO_SIGNOUT_URL: 'https://student-dev.copilotnora.com/'
-    },
-    expect: 'fail',
-    match: /requires "production"/
-  },
-  { name: 'Non-HTTPS remote API', mode: 'production', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: 'http://api.copilotnora.com' }, expect: 'fail', match: /must use https/ },
-  { name: 'Invalid API URL', mode: 'development', env: { ...FAKE_COGNITO, VITE_API_BASE_URL: 'not a url' }, expect: 'fail', match: /not a valid absolute URL/ },
-  { name: 'Unsupported Vite mode', mode: 'staging', env: { ...FAKE_COGNITO }, expect: 'fail', match: /Unsupported Vite mode/ },
-  { name: 'Live student API mode', mode: 'production', env: { ...FAKE_COGNITO, VITE_STUDENT_API_MODE: 'live' }, expect: 'fail', match: /VITE_STUDENT_API_MODE=live/ },
-  { name: 'Secret-looking VITE_ variable', mode: 'production', env: { ...FAKE_COGNITO, VITE_OPENAI_API_KEY: 'canary-secret-value-123' }, expect: 'fail', match: /VITE_OPENAI_API_KEY looks like a secret/, secretCanary: 'canary-secret-value-123' },
-  { name: 'Cloudflare PROD build on a non-master branch', mode: 'production', env: { ...FAKE_COGNITO, CF_PAGES: '1', CF_PAGES_BRANCH: 'feature/x' }, expect: 'fail', match: /only allowed for the "master" branch/ },
-  { name: 'Cloudflare PROD build on master', mode: 'production', env: { ...FAKE_COGNITO, CF_PAGES: '1', CF_PAGES_BRANCH: 'master' }, expect: 'pass', bundle: 'production', outName: 'production-cf-master' }
+  { name: 'LOCAL, valid localhost config', mode: 'localdev', env: { ...LOCAL_ENV }, expect: 'pass', bundle: 'local' },
+  { name: 'DEV, correct DEV API', mode: 'development', env: { ...DEV_ENV }, expect: 'pass', bundle: 'development' },
+  { name: 'PROD, correct PROD API', mode: 'production', env: { ...PROD_ENV }, expect: 'pass', bundle: 'production' },
+  { name: 'DEV with PROD API', mode: 'development', env: { ...DEV_ENV, VITE_API_BASE_URL: PROD_API }, expect: 'fail', match: /VITE_API_BASE_URL points to the PROD environment/ },
+  { name: 'PROD with DEV API', mode: 'production', env: { ...PROD_ENV, VITE_API_BASE_URL: DEV_API }, expect: 'fail', match: /VITE_API_BASE_URL points to the DEV environment/ },
+  { name: 'PROD with localhost API', mode: 'production', env: { ...PROD_ENV, VITE_API_BASE_URL: 'http://127.0.0.1:3000' }, expect: 'fail', match: /VITE_API_BASE_URL points to a localhost address/ },
+  { name: 'DEV with localhost API', mode: 'development', env: { ...DEV_ENV, VITE_API_BASE_URL: 'http://localhost:8080' }, expect: 'fail', match: /VITE_API_BASE_URL points to a localhost address/ },
+  { name: 'Missing required variable (VITE_API_BASE_URL)', mode: 'production', env: { ...PROD_ENV, VITE_API_BASE_URL: '' }, expect: 'fail', match: /VITE_API_BASE_URL is required/ },
+  { name: 'Missing required variable (VITE_COGNITO_CLIENT_ID)', mode: 'development', env: { ...DEV_ENV, VITE_COGNITO_CLIENT_ID: '' }, expect: 'fail', match: /VITE_COGNITO_CLIENT_ID is required/ },
+  { name: 'Missing VITE_APP_ENV', mode: 'production', env: { ...PROD_ENV, VITE_APP_ENV: '' }, expect: 'fail', match: /VITE_APP_ENV is missing/ },
+  { name: 'Invalid application environment', mode: 'production', env: { ...PROD_ENV, VITE_APP_ENV: 'staging' }, expect: 'fail', match: /not a supported value/ },
+  { name: 'PROD build with DEV environment and DEV API', mode: 'production', env: { ...DEV_ENV }, expect: 'fail', match: /requires "production"/ },
+  { name: 'Non-HTTPS remote API', mode: 'production', env: { ...PROD_ENV, VITE_API_BASE_URL: 'http://api.copilotnora.com' }, expect: 'fail', match: /must use https/ },
+  { name: 'Invalid API URL', mode: 'development', env: { ...DEV_ENV, VITE_API_BASE_URL: 'not a url' }, expect: 'fail', match: /not a valid absolute URL/ },
+  { name: 'Unsupported Vite mode', mode: 'staging', env: { ...DEV_ENV }, expect: 'fail', match: /Unsupported Vite mode/ },
+  { name: 'Removed mock switch (VITE_STUDENT_API_MODE=mock) in DEV', mode: 'development', env: { ...DEV_ENV, VITE_STUDENT_API_MODE: 'mock' }, expect: 'fail', match: /VITE_STUDENT_API_MODE was removed/ },
+  { name: 'Removed mock switch (VITE_STUDENT_API_MODE=live) in PROD', mode: 'production', env: { ...PROD_ENV, VITE_STUDENT_API_MODE: 'live' }, expect: 'fail', match: /VITE_STUDENT_API_MODE was removed/ },
+  { name: 'Secret-looking VITE_ variable', mode: 'production', env: { ...PROD_ENV, VITE_OPENAI_API_KEY: 'canary-secret-value-123' }, expect: 'fail', match: /VITE_OPENAI_API_KEY looks like a secret/, secretCanary: 'canary-secret-value-123' },
+  { name: 'Cloudflare PROD build on a non-master branch', mode: 'production', env: { ...PROD_ENV, CF_PAGES: '1', CF_PAGES_BRANCH: 'feature/x' }, expect: 'fail', match: /only allowed for the "master" branch/ },
+  { name: 'Cloudflare PROD build on master', mode: 'production', env: { ...PROD_ENV, CF_PAGES: '1', CF_PAGES_BRANCH: 'master' }, expect: 'pass', bundle: 'production', outName: 'production-cf-master' }
 ]
 
 function listFiles(dir) {
@@ -112,6 +138,10 @@ function inspectBundle(dir, kind) {
   for (const [label, pattern] of SECRET_PATTERNS) {
     if (pattern.test(text)) problems.push(`possible ${label} in bundle`)
   }
+  for (const [label, pattern] of NO_MOCK_MARKERS) {
+    if (pattern.test(text)) problems.push(`bundle contains ${label} (${pattern})`)
+  }
+  if (files.some((f) => f.includes(`${path.sep}samples${path.sep}`))) problems.push('bundle ships a samples/ folder')
   if (!files.some((f) => path.basename(f) === '_headers')) problems.push('_headers missing from dist')
   return problems
 }

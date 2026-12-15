@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { dashboardFor, seedMockAuthUser } from '@/test/dashboardFixtures'
+import { dashboardFor, seedAuthUser } from '@/test/dashboardFixtures'
 import { FAKE_STUDENT_ID } from '@/test/fakeStudentAccountApi'
 import { studentService } from '../../data/studentService'
 import { studentDashboardKey, useStudentDashboard } from '../useStudentDashboard'
@@ -17,7 +17,7 @@ describe('useStudentDashboard — student identity', () => {
   })
 
   it('requests the dashboard with the signed-in student’s studentId from GET /auth/me', async () => {
-    seedMockAuthUser()
+    seedAuthUser()
     const spy = vi.spyOn(studentService, 'getDashboard').mockResolvedValue(dashboardFor())
 
     renderWithProviders(<Probe />)

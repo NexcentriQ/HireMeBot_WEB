@@ -19,12 +19,12 @@ const KEY = 'hmb.onboarding.draft'
 export const ONBOARDING_DRAFT_TTL_MS = 30 * 60 * 1000
 
 /**
- * - `pending`       — Create Account submitted; phone step not finished.
- * - `dev-simulated` — development mock OTP accepted (NOT a real verification).
- * - `deferred`      — SMS verification unavailable in this build; the user
- *                      continued without it. The phone remains unverified.
+ * - `pending`  — Create Account submitted; phone step not finished.
+ * - `checked`  — a real provider accepted the code (UI progress only).
+ * - `deferred` — SMS verification unavailable; the user continued without it.
+ *                The phone remains unverified.
  */
-export type PhoneStep = 'pending' | 'dev-simulated' | 'deferred'
+export type PhoneStep = 'pending' | 'checked' | 'deferred'
 
 export type OnboardingDraft = {
   version: 2
@@ -46,7 +46,7 @@ export type OnboardingDraftInput = {
   acceptedTerms: boolean
 }
 
-const PHONE_STEPS: readonly PhoneStep[] = ['pending', 'dev-simulated', 'deferred']
+const PHONE_STEPS: readonly PhoneStep[] = ['pending', 'checked', 'deferred']
 
 function isDraft(value: unknown): value is OnboardingDraft {
   if (!value || typeof value !== 'object') return false
@@ -133,11 +133,12 @@ export function clearOnboardingDraft(): void {
 }
 
 /**
- * The previous MockAuthService kept a fake session and a `phoneVerified: true`
- * registration in localStorage. Remove those so stale mock state can never be
- * mistaken for a real session or a verified phone.
+ * An earlier, since-removed client-side auth simulation kept a fake session and
+ * a `phoneVerified: true` registration in localStorage. Remove those leftovers
+ * from browsers that still have them so they can never be mistaken for a real
+ * session or a verified phone.
  */
-export function purgeLegacyMockAuthStorage(): void {
+export function purgeObsoleteLocalAuthState(): void {
   try {
     for (const key of ['hmb.mock.pendingRegistration', 'hmb.mock.user', 'hmb.mock.lastResend']) {
       window.localStorage.removeItem(key)

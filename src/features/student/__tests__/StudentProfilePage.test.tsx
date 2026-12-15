@@ -3,9 +3,8 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StudentProfilePage } from '../pages/StudentProfilePage'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { dashboardFor, seedMockAuthUser } from '@/test/dashboardFixtures'
+import { dashboardFor, seedAuthUser, DASHBOARD_FIXTURE } from '@/test/dashboardFixtures'
 import { studentService } from '../data/studentService'
-import { MOCK_DASHBOARD } from '../data/mockApplications'
 
 const SARAH = {
   firstName: 'Sarah',
@@ -17,9 +16,9 @@ const SARAH = {
 
 describe('StudentProfilePage', () => {
   beforeEach(() => {
-    // Mock auth session ("Zed Auth") deliberately differs from every backend
+    // Auth session ("Zed Auth") deliberately differs from every backend
     // profile below — if any of its fields appear, the page read the wrong source.
-    seedMockAuthUser()
+    seedAuthUser()
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -35,9 +34,9 @@ describe('StudentProfilePage', () => {
     expect(screen.getByText('sarah.johnson@example.com')).toBeInTheDocument()
     expect(screen.getByText('+17135550123')).toBeInTheDocument()
 
-    // Nothing from the mock auth session leaks into the page.
+    // Nothing from the auth session leaks into the page.
     expect(screen.queryByText(/Zed/)).not.toBeInTheDocument()
-    expect(screen.queryByText('zed.auth@mock-session.test')).not.toBeInTheDocument()
+    expect(screen.queryByText('zed.auth@auth-session.test')).not.toBeInTheDocument()
     expect(screen.queryByText('+10000000000')).not.toBeInTheDocument()
   })
 
@@ -69,7 +68,7 @@ describe('StudentProfilePage', () => {
     expect(screen.queryByText('Not Verified')).not.toBeInTheDocument()
   })
 
-  it('shows a skeleton — not mock identity — while the dashboard is loading', async () => {
+  it('shows a skeleton — not a placeholder identity — while the dashboard is loading', async () => {
     vi.spyOn(studentService, 'getDashboard').mockReturnValue(new Promise(() => {}))
     renderWithProviders(<StudentProfilePage />)
     expect(await screen.findByText(/loading profile/i)).toBeInTheDocument()
@@ -78,7 +77,7 @@ describe('StudentProfilePage', () => {
     expect(screen.queryByRole('heading', { name: /Doe|Auth/ })).not.toBeInTheDocument()
   })
 
-  it('shows an error with Retry — no mock identity — when the API fails, and Retry recovers', async () => {
+  it('shows an error with Retry — no placeholder identity — when the API fails, and Retry recovers', async () => {
     const spy = vi
       .spyOn(studentService, 'getDashboard')
       .mockRejectedValueOnce(new Error('Backend down'))
@@ -102,7 +101,7 @@ describe('StudentProfilePage', () => {
   it('shows a safe "profile unavailable" error when data.student is missing', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(studentService, 'getDashboard').mockResolvedValue({
-      ...MOCK_DASHBOARD,
+      ...DASHBOARD_FIXTURE,
       student: undefined as never
     })
     renderWithProviders(<StudentProfilePage />)
@@ -146,7 +145,7 @@ describe('StudentProfilePage', () => {
     expect(themeBtn).toHaveTextContent('Dark')
   })
 
-  it('in mock mode renders the mock dashboard student (not the mock auth session)', async () => {
+  it('renders the student profile returned by the API (not the auth session identity)', async () => {
     renderWithProviders(<StudentProfilePage />)
     expect(await screen.findByRole('heading', { name: 'John Doe' })).toBeInTheDocument()
     expect(screen.getByText('john.doe@example.com')).toBeInTheDocument()

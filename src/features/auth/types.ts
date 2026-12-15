@@ -60,24 +60,20 @@ export type ResendOtpResult = {
 }
 
 /**
- * Result of a phone-code check.
- *
- * `dev-simulated` means the development-only mock accepted the fixed test
- * code. It is NOT evidence that the user owns the phone number and must never
- * be persisted or sent anywhere as `phone_verified=true`. A future real
- * provider would return a server-issued, server-verifiable proof instead.
+ * Result of a phone-code check by a real provider. The frontend only uses it
+ * to advance the signup UI; it is never persisted or sent to the backend as
+ * `phone_verified=true` — the backend remains the source of truth.
  */
 export type PhoneCodeCheckResult = {
-  outcome: 'dev-simulated'
+  outcome: 'checked'
 }
 
 /**
  * Seam for phone verification so a real SMS provider (Cognito SMS, a backend
- * OTP endpoint, …) can replace the development mock without touching the
- * Verify Phone screen.
+ * OTP endpoint, …) can be plugged in without touching the Verify Phone screen.
  */
 export interface PhoneVerificationService {
-  /** `false` when no verification provider exists in this build (production today). */
+  /** `false` when no verification provider exists (every environment today). */
   readonly available: boolean
   sendCode(phoneE164: string): Promise<ResendOtpResult>
   resendCode(phoneE164: string): Promise<ResendOtpResult>
