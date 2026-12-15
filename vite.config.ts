@@ -9,9 +9,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
   // Environment safety. The Vite MODE (chosen by the npm script) is the
   // independent source of truth for which environment this is; the VITE_*
   // values must agree with it or the build/dev server refuses to start.
-  // Rules live in config/envRules.ts. This also keeps the existing guard that
-  // refuses to bundle VITE_STUDENT_API_MODE=live (dev-only X-Dev-Student-Id
-  // header); runtime also enforces it via assertLiveEnv().
+  // Rules live in config/envRules.ts. VITE_STUDENT_API_MODE=live is allowed in
+  // every build; it authenticates with the Cognito Bearer token.
   //
   // Skipped for `vite preview` (just serves an already-built dist) and for
   // Vitest (mode "test"; unit tests stub their own env).

@@ -10,6 +10,9 @@ describe('LiveStudentService / studentHttpGet', () => {
     vi.resetModules()
     vi.stubEnv('VITE_STUDENT_API_MODE', 'live')
     vi.stubEnv('VITE_API_BASE_URL', 'http://127.0.0.1:3000')
+    vi.doMock('@/features/auth/services/authService', () => ({
+      getAccessToken: vi.fn().mockResolvedValue('test-access-token')
+    }))
   })
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -79,7 +82,24 @@ describe('LiveStudentService / studentHttpGet', () => {
     // The header carries the studentId passed by the caller (the signed-in
     // student's account), not a value from the environment.
     expect(headers.get('X-Dev-Student-Id')).toBe('1000000002')
+    expect(headers.get('Authorization')).toBe('Bearer test-access-token')
     expect(init!.method).toBe('GET')
+  })
+
+  it('does not send the dev student header from a built (non-DEV) bundle', async () => {
+    vi.stubEnv('DEV', false)
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    )
+    const { LiveStudentService } = await import('../studentService')
+    await new LiveStudentService().getDashboard({ studentId: 1000000002 })
+
+    const headers = new Headers(fetchSpy.mock.calls[0]![1]!.headers as HeadersInit)
+    expect(headers.get('X-Dev-Student-Id')).toBeNull()
+    expect(headers.get('Authorization')).toBe('Bearer test-access-token')
   })
 
   it('sends the studentId it is given, whatever the environment says', async () => {

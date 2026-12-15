@@ -168,14 +168,14 @@ describe('validateBuildEnv — missing / invalid configuration', () => {
 })
 
 describe('validateBuildEnv — safety guards', () => {
-  it('refuses to bundle live mode in every mode', () => {
+  it('allows live mode in every build (it authenticates with the Cognito Bearer token)', () => {
     const cases: Array<[string, RawEnv]> = [
       ['localdev', localEnv()],
       ['development', devEnv()],
       ['production', prodEnv()]
     ]
     for (const [mode, env] of cases) {
-      expect(build(mode, { ...env, VITE_STUDENT_API_MODE: 'live' }).join('\n')).toMatch(/VITE_STUDENT_API_MODE=live/)
+      expect(build(mode, { ...env, VITE_STUDENT_API_MODE: 'live' })).toEqual([])
       expect(build(mode, { ...env, VITE_STUDENT_API_MODE: 'mock' })).toEqual([])
     }
   })

@@ -20,19 +20,13 @@ describe('env.ts guards', () => {
     expect(assertLiveEnv()).toEqual({ apiBaseUrl: '' })
   })
 
-  it('assertLiveEnv refuses live mode in a production build', async () => {
+  it('assertLiveEnv allows live mode in a production build', async () => {
     vi.stubEnv('VITE_STUDENT_API_MODE', 'live')
-    vi.stubEnv('VITE_API_BASE_URL', '')
-    // Vite exposes DEV / PROD on import.meta.env. Flip them for this test.
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api-dev.copilotnora.com')
     vi.stubEnv('DEV', false)
     vi.stubEnv('PROD', true)
-    const { assertLiveEnv, InsecureLiveModeError } = await import('../env')
-    expect(() => assertLiveEnv()).toThrow(InsecureLiveModeError)
-    try {
-      assertLiveEnv()
-    } catch (e) {
-      expect((e as Error).message).toMatch(/not permitted in a production build/i)
-    }
+    const { assertLiveEnv } = await import('../env')
+    expect(assertLiveEnv()).toEqual({ apiBaseUrl: 'https://api-dev.copilotnora.com' })
   })
 
   it('assertLiveEnv succeeds in a dev build and needs no student id env var', async () => {

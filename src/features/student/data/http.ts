@@ -1,3 +1,4 @@
+import { getAccessToken } from '@/features/auth/services/authService'
 import { assertLiveEnv } from '@/lib/env'
 import type { ApiErrorEnvelope, ApiSuccessEnvelope } from './apiTypes'
 
@@ -35,9 +36,9 @@ type HttpOptions = {
 }
 
 /**
- * Student-authenticated GET helper. Builds the URL, attaches the dev
- * student header carrying the signed-in student's `studentId` (until the
- * dashboard API accepts the Cognito Bearer token), unwraps the standard
+ * Student-authenticated GET helper. Builds the URL, attaches the Cognito
+ * Bearer access token (plus, in local dev only, the `X-Dev-Student-Id`
+ * header carrying the signed-in student's `studentId`), unwraps the standard
  * `{ success, data }` envelope, and throws `ApiError` for anything else.
  *
  * Never retries. Never logs response bodies.
@@ -51,15 +52,19 @@ export async function studentHttpGet<T>(path: string, opts: HttpOptions = {}): P
   }
   const url = joinUrl(apiBaseUrl, path)
 
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${await requireAccessToken()}`
+  }
+  // Local-development convenience only: never sent from a built (deployed) bundle.
+  if (import.meta.env.DEV) headers['X-Dev-Student-Id'] = String(studentId)
+
   let res: Response
   try {
     res = await fetch(url, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'X-Dev-Student-Id': String(studentId)
-      },
-      // No credentials — dev auth is header-based; prod will use Authorization
+      headers,
+      // Auth is header-based (Cognito Bearer token), not cookie-based.
       credentials: 'omit',
       signal: opts.signal
     })
@@ -102,6 +107,17 @@ export async function studentHttpGet<T>(path: string, opts: HttpOptions = {}): P
     status: res.status,
     message: `Request failed with status ${res.status}.`
   })
+}
+
+async function requireAccessToken(): Promise<string> {
+  let token: string | null
+  try {
+    token = await getAccessToken()
+  } catch {
+    token = null
+  }
+  if (!token) throw new ApiError({ status: 401, code: 'NO_SESSION', message: 'You are signed out. Please sign in again.' })
+  return token
 }
 
 function joinUrl(base: string, path: string): string {

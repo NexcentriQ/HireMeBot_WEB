@@ -259,13 +259,9 @@ export function validateBuildEnv(env: RawEnv, options: ValidateOptions): string[
     }
   }
 
-  // --- Dev-only data mode must never be baked into a bundle -------------------
-  if (command === 'build' && val(env, 'VITE_STUDENT_API_MODE').toLowerCase() === 'live') {
-    errors.push(
-      'VITE_STUDENT_API_MODE=live cannot be built: it relies on the dev-only X-Dev-Student-Id header. ' +
-        'Unset it (or use "mock") before building.'
-    )
-  }
+  // VITE_STUDENT_API_MODE=live is allowed in any build: live requests authenticate
+  // with the Cognito Bearer token (the dev-only X-Dev-Student-Id header is only sent
+  // by the local dev server).
 
   // --- Cognito -----------------------------------------------------------------
   const redirect = val(env, 'VITE_COGNITO_REDIRECT_URL')

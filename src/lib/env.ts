@@ -169,28 +169,8 @@ export function accountApiEnv(): AccountApiEnv {
 }
 
 /**
- * Thrown when a production build is configured for live mode. Live mode
- * today authenticates with the dev-only `X-Dev-Student-Id` header (the
- * signed-in student's `studentId`); shipping that to a public deployment
- * would allow any browser to impersonate any student. Until the dashboard
- * API accepts the Cognito Bearer token, live mode is restricted to local
- * development (import.meta.env.DEV).
- */
-export class InsecureLiveModeError extends Error {
-  constructor() {
-    super(
-      'VITE_STUDENT_API_MODE=live is not permitted in a production build: ' +
-        'the dev-only X-Dev-Student-Id header is unsafe to expose publicly. ' +
-        'Until Cognito/JWT lands, use mock mode for production builds or ' +
-        'run `npm run dev` locally against the dev backend.'
-    )
-    this.name = 'InsecureLiveModeError'
-  }
-}
-
-/**
- * Call before issuing a live request. Refuses live mode in a production
- * build and returns the API base URL.
+ * Call before issuing a live request. Returns the API base URL. Live requests
+ * authenticate with the Cognito Bearer token (see `studentHttpGet`).
  *
  * `apiBaseUrl` is intentionally optional: when unset the frontend uses
  * same-origin relative URLs (and the Vite dev proxy forwards /api to the
@@ -206,10 +186,6 @@ export function assertLiveEnv(): { apiBaseUrl: string } {
     // Mock mode shouldn't be invoking live requests — return an empty value;
     // callers (currently only `studentHttpGet`) guard this upstream.
     return { apiBaseUrl: '' }
-  }
-  // Hard refuse to run live mode in a production build. See InsecureLiveModeError.
-  if (!import.meta.env.DEV) {
-    throw new InsecureLiveModeError()
   }
   return { apiBaseUrl: current.API_BASE_URL ?? '' } // empty → same-origin (dev proxy)
 }
