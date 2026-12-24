@@ -46,6 +46,16 @@ export function toE164(countryCode: string, phoneNumber: string): string | null 
   return phone && phone.isValid() ? phone.number : null
 }
 
+/**
+ * The phone message on its own. The object schema only reports a bad phone once every
+ * other field is valid (zod skips refinements after a failed field), so the form uses
+ * this to explain a bad number as soon as the field is left.
+ */
+export function phoneErrorFor(countryCode: string, phoneNumber: string): string | null {
+  if (phoneNumber.trim() === '') return null
+  return toE164(countryCode, phoneNumber) ? null : 'Enter a valid phone number'
+}
+
 export const otpSchema = z.object({
   code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code')
 })

@@ -1,4 +1,4 @@
-import { signupSchema, toE164 } from './signup'
+import { phoneErrorFor, signupSchema, toE164 } from './signup'
 
 describe('signup schema', () => {
   const baseValid = {
@@ -43,5 +43,17 @@ describe('toE164', () => {
 
   it('handles international formats', () => {
     expect(toE164('IN', '9876543210')).toBe('+919876543210')
+  })
+})
+
+describe('phoneErrorFor', () => {
+  it('is silent for an empty field and a valid US number', () => {
+    expect(phoneErrorFor('US', '')).toBeNull()
+    expect(phoneErrorFor('US', '   ')).toBeNull()
+    expect(phoneErrorFor('US', '(415) 555-2671')).toBeNull()
+  })
+
+  it('explains an invalid number', () => {
+    expect(phoneErrorFor('US', '123')).toBe('Enter a valid phone number')
   })
 })

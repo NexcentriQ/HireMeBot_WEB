@@ -7,7 +7,7 @@ import {
   resolveAppConfig,
   validateBuildEnv,
   type AppEnvName
-} from './src/config/envRules'
+} from './src/config/envRules.ts'
 
 /**
  * Expo configuration (Continuous Native Generation: `android/` and `ios/` are

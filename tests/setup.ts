@@ -26,3 +26,34 @@ beforeEach(() => {
 
 // Keep dev-only diagnostics out of test output. `logger.test.ts` exercises the real implementation.
 jest.mock('@/utils/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn() } }))
+
+// ---------------------------------------------------------------------------
+// expo-router: screens are tested without a native navigator. `mockRouter`
+// records navigation, `mockRouteParams` / `mockPathname` feed the hooks.
+// ---------------------------------------------------------------------------
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }
+const mockRoute: { params: Record<string, string | string[] | undefined>; pathname: string } = { params: {}, pathname: '/' }
+
+export { mockRouter, mockRoute }
+
+jest.mock('expo-router', () => {
+  const React = require('react')
+  const { Text } = require('react-native')
+  return {
+    useRouter: () => mockRouter,
+    useLocalSearchParams: () => mockRoute.params,
+    usePathname: () => mockRoute.pathname,
+    Redirect: ({ href }: { href: unknown }) =>
+      React.createElement(Text, { testID: 'redirect' }, typeof href === 'string' ? href : JSON.stringify(href)),
+    Stack: Object.assign(() => null, { Screen: () => null }),
+    Tabs: Object.assign(() => null, { Screen: () => null })
+  }
+})
+
+beforeEach(() => {
+  mockRouter.push.mockClear()
+  mockRouter.replace.mockClear()
+  mockRouter.back.mockClear()
+  mockRoute.params = {}
+  mockRoute.pathname = '/'
+})
