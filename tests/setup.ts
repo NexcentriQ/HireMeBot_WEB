@@ -24,6 +24,25 @@ beforeEach(() => {
   mockStore.clear()
 })
 
+// Every QueryClient created by a test is cleared afterwards. Query gc timers (and
+// observer intervals) would otherwise keep the Jest process alive after the suite.
+const mockQueryClients: { clear: () => void }[] = []
+
+jest.mock('@tanstack/react-query', () => {
+  const actual = jest.requireActual('@tanstack/react-query')
+  class TrackedQueryClient extends actual.QueryClient {
+    constructor(...args: unknown[]) {
+      super(...args)
+      mockQueryClients.push(this as unknown as { clear: () => void })
+    }
+  }
+  return { ...actual, QueryClient: TrackedQueryClient }
+})
+
+afterEach(() => {
+  for (const client of mockQueryClients.splice(0)) client.clear()
+})
+
 // Keep dev-only diagnostics out of test output. `logger.test.ts` exercises the real implementation.
 jest.mock('@/utils/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn() } }))
 
