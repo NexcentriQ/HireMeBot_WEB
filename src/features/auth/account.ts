@@ -4,7 +4,7 @@ import type {
   RestrictionCode,
   StudentAccount,
   StudentRegistrationResult
-} from './services/studentAccountApi'
+} from '@/services/auth/studentAccountApi'
 
 /**
  * What HireMeBot's backend says about the signed-in Cognito identity.
@@ -63,8 +63,14 @@ export function studentIdFromAccount(account: AccountState): number | undefined 
   return Number.isFinite(studentId) ? studentId : undefined
 }
 
-export const DASHBOARD_PATH = '/student/dashboard'
+/** In-app routes (Expo Router URL paths; group folders such as `(student)` are not part of the path). */
+export const HOME_PATH = '/home'
+export const APPLICATIONS_PATH = '/applications'
+export const PROFILE_PATH = '/profile'
+export const NOTIFICATIONS_PATH = '/notifications'
 export const SIGNUP_PATH = '/signup'
+export const VERIFY_PHONE_PATH = '/verify-phone'
+export const CONNECT_GOOGLE_PATH = '/connect-google'
 export const ACCOUNT_STATUS_PATH = '/account-status'
 export const LOGIN_PATH = '/login'
 
@@ -75,7 +81,7 @@ export const LOGIN_PATH = '/login'
 export function routeForAccount(account: AccountState, returnTo?: string | null): string {
   switch (account.status) {
     case 'active':
-      return returnTo ?? DASHBOARD_PATH
+      return returnTo ?? HOME_PATH
     case 'unregistered':
       return SIGNUP_PATH
     case 'pending':
