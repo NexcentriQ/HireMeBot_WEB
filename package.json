@@ -11,11 +11,13 @@
     "lint": "eslint .",
     "test": "jest",
     "test:watch": "jest --watch",
-    "doctor": "expo-doctor",
-    "verify:env": "node scripts/verify-env-matrix.mjs"
+    "doctor": "npx expo-doctor",
+    "verify:env": "node scripts/verify-env-matrix.mjs",
+    "verify:env:rules": "node scripts/verify-env-matrix.mjs --rules",
+    "verify:source": "node scripts/verify-source-rules.mjs"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.10.0",
+    "@hookform/resolvers": "^5.9.2",
     "@tanstack/react-query": "^5.108.9",
     "expo": "~58.1.5",
     "expo-auth-session": "~58.0.21",
@@ -41,7 +43,7 @@
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.1",

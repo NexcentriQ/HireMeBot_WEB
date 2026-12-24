@@ -224,6 +224,9 @@ function checkBuilt(name, env, appEnv) {
   if (exp.name !== identity.displayName) problems.push(`display name is ${exp.name}`)
   if (exp.extra?.hmb?.apiBaseUrl !== env.API_BASE_URL) problems.push(`embedded API origin is ${exp.extra?.hmb?.apiBaseUrl}`)
   if (exp.android?.allowBackup !== false) problems.push('Android allowBackup is not disabled')
+  for (const permission of ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'SYSTEM_ALERT_WINDOW']) {
+    if (!(exp.android?.blockedPermissions ?? []).includes(`android.permission.${permission}`)) problems.push(`Android permission ${permission} is not blocked`)
+  }
   const local = appEnv === 'local'
   if (androidCleartext(exp) !== local) problems.push(`Android usesCleartextTraffic is ${androidCleartext(exp)} (expected ${local})`)
   const ats = exp.ios?.infoPlist?.NSAppTransportSecurity

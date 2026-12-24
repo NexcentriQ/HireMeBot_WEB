@@ -24,15 +24,13 @@ export const signupSchema = z
     lastName: nameField('Last name'),
     countryCode: z.string().min(2),
     phoneNumber: z.string().trim().min(1, 'Phone number is required'),
-    agreedToTerms: z.literal(true, {
-      errorMap: () => ({ message: 'You must agree to the Terms and Privacy Policy' })
-    })
+    agreedToTerms: z.literal(true, { message: 'You must agree to the Terms and Privacy Policy' })
   })
   .superRefine((val, ctx) => {
     const phone = parsePhoneNumberFromString(val.phoneNumber, val.countryCode as CountryCode)
     if (!phone || !phone.isValid()) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Enter a valid phone number',
         path: ['phoneNumber']
       })

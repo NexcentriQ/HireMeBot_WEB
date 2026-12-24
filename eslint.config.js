@@ -11,6 +11,11 @@ module.exports = defineConfig([
     }
   },
   {
+    // Build/verification scripts are CLIs: printing is their job.
+    files: ['scripts/**'],
+    rules: { 'no-console': 'off' }
+  },
+  {
     // Jest mock factories run before imports are available, so they must use require().
     files: ['**/*.test.ts', '**/*.test.tsx', 'tests/**'],
     rules: { '@typescript-eslint/no-require-imports': 'off' }

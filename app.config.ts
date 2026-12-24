@@ -61,6 +61,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: identity.applicationId,
       // Tokens live in the Android Keystore (SecureStore); never include app data in cloud backups.
       allowBackup: false,
+      // Least privilege: documents use the app's private cache, never shared storage, and the
+      // overlay permission is only needed by debug builds (their own manifest declares it).
+      blockedPermissions: [
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.SYSTEM_ALERT_WINDOW'
+      ],
       adaptiveIcon: {
         backgroundColor: '#2563EB',
         foregroundImage: './assets/images/android-icon-foreground.png',

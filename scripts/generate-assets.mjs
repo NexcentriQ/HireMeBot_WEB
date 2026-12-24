@@ -5,6 +5,7 @@
 //   node scripts/generate-assets.mjs        # writes assets/images/*.png
 //
 // The generated PNGs are committed; re-run only when the artwork changes.
+import { Buffer } from 'node:buffer'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
