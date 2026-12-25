@@ -52,8 +52,9 @@ Legend: **R** reused (moved, import paths/minor edits), **RR** reused after refa
 | `vite.config.ts`, `index.html`, `main.tsx`, `postcss.config.js`, `tailwind.config.ts`, `styles/globals.css`, `public/*`, `vercel.json`, `tsconfig.app/node.json` | W | removed in the web-removal phase |
 | `scripts/generate-icons.mjs`, `refuse-default-build.mjs` | W | replaced by `scripts/generate-assets.mjs` (committed assets) |
 | `scripts/verify-env-matrix.mjs` | RR | rewritten to validate DEV/PROD/LOCAL mobile configs |
-| `docs/FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md` | W | superseded by the mobile docs |
-| `docs/BACKEND.md`, `API_AND_CACHING.md`, `COGNITO_GOOGLE_AUTH.md` | R | retained as contract references (web-specific parts marked historical) |
+| `docs/FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md` | W | superseded by the "Environments" and build sections of `MOBILE_ARCHITECTURE.md` |
+| `docs/BACKEND.md`, `docs/API_AND_CACHING.md` | RR | contracts and cache policy kept; web-specific parts rewritten for mobile |
+| `docs/COGNITO_GOOGLE_AUTH.md` | W | web (Amplify / Vercel) implementation log; still-valid Cognito, identity and linking rules folded into `MOBILE_AUTHENTICATION.md` and `BACKEND.md`, then removed (history stays on `master`) |
 
 ## 3. Browser APIs found (all replaced)
 

@@ -1,23 +1,26 @@
 # Backend & Cognito dependencies
 
-> **Status (2026-11-11):** Google sign-in through Amazon Cognito is
-> implemented in the frontend with AWS Amplify v6 (Authorization Code + PKCE,
-> public app client). The frontend is integrated with the student account API
-> (`GET /api/v1/auth/me`, `POST /api/v1/students/register`) and the student
-> dashboard API (`GET /api/v1/student/applications`). `MockAuthService`,
-> `CognitoAuthService` and the earlier proposed `GET /students/me` /
-> `POST /students/onboarding` contracts no longer exist. The
+> **Status (2026-12-24):** the **mobile app** (Expo / React Native, see
+> [`MOBILE_ARCHITECTURE.md`](MOBILE_ARCHITECTURE.md)) signs students in with
+> Google through the Amazon Cognito Hosted UI (Authorization Code + PKCE, a
+> **public mobile app client**, system browser) and is integrated with the
+> student account API (`GET /api/v1/auth/me`, `POST /api/v1/students/register`)
+> and the student dashboard API (`GET /api/v1/student/applications`). The
 > registration/OTP endpoints in the last sections are the **deferred**
-> reference design for server-side phone verification; the current frontend
-> does not call them.
+> reference design for server-side phone verification; the app does not call
+> them. The earlier web client (AWS Amplify, `sessionStorage`) is retired on
+> this branch and remains only on `master` / `develop`.
 >
-> **Deployment status (checked 2026-12-15):** on `https://api-dev.copilotnora.com`
-> the three routes above exist behind a Cognito authorizer (tokenless calls →
-> `401`, unknown routes → `404`) and CORS allows `https://student-dev.copilotnora.com`.
-> `https://api.copilotnora.com` has **no DNS record yet**, so PROD cannot work
+> **Deployment status (last checked 2026-12-15, not re-checked):** on
+> `https://api-dev.copilotnora.com` the three routes above exist behind a
+> Cognito authorizer (tokenless calls returned `401`, unknown routes `404`).
+> `https://api.copilotnora.com` had **no DNS record yet**, so PROD cannot work
 > until that API Gateway custom domain exists. A call with a real user token
-> has not been exercised from this repo. See [`COGNITO_GOOGLE_AUTH.md`](COGNITO_GOOGLE_AUTH.md)
-> for the flow and the production checklist.
+> has not been exercised from this repository, and it is **unconfirmed that the
+> authorizer accepts the new mobile app client**. Everything the mobile app
+> needs from the backend and Cognito is listed in
+> [`BACKEND_CHANGE_REQUIREMENTS.md`](BACKEND_CHANGE_REQUIREMENTS.md); the sign-in
+> flow is in [`MOBILE_AUTHENTICATION.md`](MOBILE_AUTHENTICATION.md).
 
 This document captures what the real backend and the Cognito User Pool must
 provide, and where the integration seams live in the frontend code.
@@ -27,12 +30,13 @@ provide, and where the integration seams live in the frontend code.
 | Setting                | Value                                                   |
 | ---------------------- | ------------------------------------------------------- |
 | User pool type         | Standard, with Google as a federated identity provider  |
-| App client             | **Public** (no client secret) — PWA cannot keep secrets |
-| Auth flows             | OAuth 2.0 Authorization Code + PKCE                     |
+| App client (mobile)    | A **separate public app client per environment** (no client secret: an app cannot keep one). The web app client is not reused or changed |
+| Auth flows             | OAuth 2.0 Authorization Code + PKCE (S256), authorization code grant only |
 | Hosted UI domain       | e.g. `<prefix>.auth.us-east-2.amazoncognito.com`        |
-| Allowed callback URL   | `https://<app>/auth/callback` (and `http://localhost:5173/auth/callback` for development) |
-| Allowed sign-out URL   | `https://<app>/` (and `http://localhost:5173/`)         |
-| App client scopes      | `openid email` — must match `COGNITO_OAUTH_SCOPES` in `src/features/auth/amplifyConfig.ts` |
+| Allowed callback URL   | DEV `hiremebot-dev://oauthredirect`, PROD `hiremebot://oauthredirect` (exact match) |
+| Allowed sign-out URL   | DEV `hiremebot-dev://signout`, PROD `hiremebot://signout` |
+| App client scopes      | `openid email` — must match `COGNITO_OAUTH_SCOPES` in `src/services/auth/cognitoOAuth.ts` |
+| Token revocation       | Enabled (the app revokes its refresh token on sign-out) |
 | Identity provider      | Google (OIDC with verified email claim required)        |
 | Attribute mapping      | Map Google `sub` → Cognito `sub`; `email` → `email`; `given_name` / `family_name` if available (Cognito asks Google for `openid email profile`) |
 
@@ -42,42 +46,35 @@ Notes:
   the `email_verified` claim before trusting it.
 - Use the Cognito stable `sub` as the identity reference everywhere — never
   the email string.
-- A browser-based PWA uses a public app client without a client secret. If
-  the team adopts a backend-for-frontend session architecture (HttpOnly
-  cookies instead of browser tokens), replace the Amplify session code in
-  `src/features/auth/services/authService.ts` with calls to that BFF — no
-  token storage in JavaScript.
-- Tokens are stored by Amplify in `sessionStorage`, never copied into app
-  state; see "Dashboard identity and where state lives" in
-  [`COGNITO_GOOGLE_AUTH.md`](COGNITO_GOOGLE_AUTH.md).
+- The mobile app uses a public app client without a client secret. Access and
+  ID tokens live in memory only; the refresh token is kept in the iOS Keychain /
+  Android Keystore. Tokens are never copied into React state, caches or logs; see
+  [`MOBILE_AUTHENTICATION.md`](MOBILE_AUTHENTICATION.md).
 
 ## Endpoints the frontend uses today
 
-Base URL: `VITE_API_BASE_URL`. It is mandatory in DEV
-(`https://api-dev.copilotnora.com`) and PROD (`https://api.copilotnora.com`);
-there is no same-origin or localhost fallback there. Only LOCAL may leave it
-empty (same-origin `/api`, which the Vite dev proxy forwards to
-`VITE_API_PROXY_TARGET`, default `http://127.0.0.1:3000`).
-The two account endpoints can also be set individually with
-`VITE_ACCOUNT_LOOKUP_URL` / `VITE_STUDENT_REGISTRATION_URL` (deployed stack
-outputs `AccountLookupUrl` / `StudentRegistrationUrl`). For deployed
-environments, the backend CORS configuration must allow the app's origin
-(`PortalOrigin`).
+Base URL: `API_BASE_URL` (build-time, public). It is mandatory and fixed per
+environment: DEV `https://api-dev.copilotnora.com`, PROD
+`https://api.copilotnora.com`; the app refuses to build or start with any other
+origin there (see [`MOBILE_ARCHITECTURE.md`](MOBILE_ARCHITECTURE.md#7-environments)).
+Only LOCAL builds may use `localhost`, `127.0.0.1`, `10.0.2.2` (Android
+emulator) or a LAN address. A native app sends no browser `Origin`, so **no
+CORS configuration is needed for it**; the web CORS settings are not affected.
 
 ### `GET /api/v1/auth/me` — account lookup
 
-Client: `lookupAccount()` in `src/features/auth/services/studentAccountApi.ts`,
+Client: `lookupAccount()` in `src/services/auth/studentAccountApi.ts`,
 called by `AuthProvider.refresh()` on app start, on every Google sign-in, and
-when a signed-in tab becomes visible again. It never creates an account.
+when the app returns to the foreground (at most every 30 s). It never creates an account.
 
-- Auth: `Authorization: Bearer <Cognito ACCESS token>`, read from Amplify right
-  before every attempt. Identity comes only from the token; no email, `sub` or
+- Auth: `Authorization: Bearer <Cognito ACCESS token>`, read from the session
+  manager right before every attempt (it renews an expired token). Identity comes only from the token; no email, `sub` or
   "verified" flag is ever sent.
 - Responses the client accepts (anything else is `INVALID_RESPONSE`):
 
   | Body | Meaning | Frontend `account.status` / route |
   |---|---|---|
-  | `{ success: true, registered: true, nextStep: 'DASHBOARD', user }` | Registered, active student | `active` → `/student/*` |
+  | `{ success: true, registered: true, nextStep: 'DASHBOARD', user }` | Registered, active student | `active` → `/home` (tabs) |
   | `{ success: true, registered: true, nextStep: 'ACCOUNT_PENDING', user }` | Registered, pending | `pending` → `/account-status` |
   | `{ success: true, registered: false, nextStep: 'SIGNUP_FORM', message? }` | Google identity, not a student yet | `unregistered` → `/signup` |
 
@@ -91,7 +88,7 @@ when a signed-in tab becomes visible again. It never creates an account.
 ### `POST /api/v1/students/register` — student registration
 
 Client: `registerStudent()`, called by `AuthProvider.registerStudent()` from
-`VerifyPhonePage`, only after a lookup answered `SIGNUP_FORM`.
+the Verify Phone screen, only after a lookup answered `SIGNUP_FORM`.
 
 - Auth: same Bearer access token.
 - Body (exactly these four fields): `{ firstName, lastName, phoneNumber
@@ -128,8 +125,8 @@ code is classified by status (401 → `UNAUTHORIZED`, 503 → `SERVICE_UNAVAILAB
 
 ### `GET /api/v1/student/applications` — student dashboard
 
-Client: `StudentApiService.getDashboard()` →
-`studentHttpGet()` (`src/features/student/data/http.ts`) — the only data
+Client: `studentService.getDashboard()` →
+`studentHttpGet()` (`src/services/api/httpClient.ts`) — the only data
 source in every environment (there is no mock mode). One response feeds every student page (stats,
 applications, and the `student` profile object). Caching is described in
 [`API_AND_CACHING.md`](API_AND_CACHING.md).
@@ -141,13 +138,13 @@ applications, and the `student` profile object). Caching is described in
   from the verified token and ignore any client-supplied student id. Requests
   without a valid token must get 401 — verified against `api-dev` on 2026-12-15
   (`401 {"message":"Unauthorized"}`).
-- **LOCAL only:** a backend run with `sam local` has no authorizer, so the
-  frontend's dev server additionally sends `X-Dev-Student-Id: <studentId>`
-  (the id from `GET /auth/me`, `account.student.studentId`). `import.meta.env.DEV`
-  gates it, so the header is compiled out of DEV/PROD bundles. The deployed
-  APIs must not honour that header.
+- **No student-id header.** The mobile app never sends `X-Dev-Student-Id` (the
+  web client's LOCAL-only header was removed from the code entirely). A backend
+  run with `sam local` has no authorizer, so for LOCAL development it must
+  either simulate the authorizer's identity or accept that Bearer-token calls
+  are not verified; the deployed APIs must not honour that header.
 - Success: `{ success: true, data: DashboardResponse }` (see
-  `src/features/student/data/apiTypes.ts`): `studentId`, `date`, `student`
+  `src/types/api.ts`): `studentId`, `date`, `student`
   (`firstName`, `lastName`, `email`, `phoneE164 | null`, `phoneVerified`),
   `totalApplications`, `pageSize`, `totalPages`, `pages` (keyed by page
   number), and `statistics` (timezone, monthly/today progress, weekly
@@ -164,8 +161,9 @@ applications, and the `student` profile object). Caching is described in
   invalidation live on the backend. The frontend's 60-second countdown is a
   UX convenience only.
 - Verify Cognito JWTs on every protected API (API Gateway Cognito authorizer
-  or a JWT check in Lambda). Amplify decodes claims in the browser without
-  verifying signatures, so the frontend's guards are UX, not security.
+  or a JWT check in Lambda): signature, issuer, `token_use`, client and
+  scopes. The mobile app validates claims it receives from the token endpoint
+  but does **not** verify signatures, so the app's guards are UX, not security.
 - Authorize by the identity in the verified token. Never trust a student id,
   `registrationId` or other identifier supplied by the client.
 - Reject any Google identity whose `email_verified` claim is not `true`.
@@ -173,10 +171,9 @@ applications, and the `student` profile object). Caching is described in
   role; `account.status` only decides which screen to show.
 - Public signup must only ever create `STUDENT` users. Recruiter/Manager
   provisioning is out-of-band.
-- Never store JWTs or refresh tokens in `localStorage` or the service worker
-  cache (the app uses Amplify's `sessionStorage` adapter; the service worker
-  never caches `/api/*`). Prefer HttpOnly + Secure + SameSite=Lax cookies via
-  a BFF.
+- Tokens are never stored in AsyncStorage or plain files. The mobile app keeps
+  access and ID tokens in memory and the refresh token in OS-backed secure
+  storage (Keychain / Keystore); see [`MOBILE_SECURITY.md`](MOBILE_SECURITY.md).
 
 ## Deferred: server-side phone verification & account linking (reference design)
 
@@ -239,9 +236,10 @@ the pending registration, and returns the activated student.
 ### Notes
 
 - `GET /auth/me` and `POST /auth/logout` from the earlier design are
-  superseded: lookup is `GET /api/v1/auth/me` (above) and sign-out is
-  Cognito's `signOut()` followed by the hosted `/logout` redirect.
-- The `registrationId` returned to the browser must be an opaque token with
+  superseded: lookup is `GET /api/v1/auth/me` (above) and sign-out revokes the
+  refresh token at `/oauth2/revoke` and then ends the Hosted UI session at
+  `/logout` in the system browser.
+- The `registrationId` returned to the app must be an opaque token with
   no privileges beyond "may call OTP + activation endpoints for this
   registration until it expires." The server binds it to the Cognito `sub`
   via the signed-in callback — never trust an `?id=` URL parameter.
@@ -249,28 +247,33 @@ the pending registration, and returns the activated student.
   **server-side** with IAM credentials, never from React. Never link on email
   alone or on an unverified phone number.
 
-## Frontend configuration and switch-over
+## App configuration and remaining backend work
 
-Where the `VITE_*` variables live: DEV and PROD in the two Cloudflare Pages
-projects, LOCAL in `.env.local` (template: `.env.example`). Full reference:
-[`FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md`](FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md).
+The mobile app's build-time variables are public values embedded in the binary.
+LOCAL values come from `.env.local` (template: `.env.example`); DEV and PROD
+come from the EAS build profile and EAS environment variables. Full reference:
+[`MOBILE_ARCHITECTURE.md`](MOBILE_ARCHITECTURE.md#7-environments).
 
 | Variable | Purpose |
 |---|---|
-| `VITE_APP_ENV` | `local` / `development` / `production`; must match the build mode |
-| `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REDIRECT_URL`, `VITE_COGNITO_SIGNOUT_URL` | Cognito / Amplify (public values only) |
-| `VITE_API_BASE_URL` | Backend base URL (mandatory in DEV/PROD; empty in LOCAL → same-origin `/api` via the dev proxy) |
-| `VITE_ACCOUNT_LOOKUP_URL`, `VITE_STUDENT_REGISTRATION_URL` | Optional full-URL overrides for the account API (set both or neither) |
+| `APP_ENV` | `local` / `development` / `production`; must match the EAS profile |
+| `API_BASE_URL` | Backend origin (fixed per environment; LOCAL may use localhost / emulator / LAN) |
+| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN` | Cognito (public values; the client id is the **mobile** app client) |
+| `DOCUMENT_HOST_ALLOWLIST` | Hosts résumé / cover-letter links may load from (empty blocks all) |
 
 There is no student-id variable (the student is the signed-in user) and no
-data-mode variable (`VITE_STUDENT_API_MODE` was removed; builds fail if it is set).
+data-mode variable (`STUDENT_API_MODE` and the dev-header variables were
+removed; builds fail if they are set).
 
-Remaining backend work:
+Remaining backend work (details and owners in
+[`BACKEND_CHANGE_REQUIREMENTS.md`](BACKEND_CHANGE_REQUIREMENTS.md)):
 
-1. **Account + dashboard APIs deployed behind `api-dev.` / `api.`** with the CORS
-   origins from the deployment doc. `api-dev` is reachable and its CORS policy is
-   correct for `student-dev`; `api.copilotnora.com` has no DNS record yet.
-2. **Real SMS verification:** return the real provider from
-   `getPhoneVerificationService()` (`src/features/auth/services/phoneVerification.ts`);
+1. **Accept the mobile Cognito client** in the API authorizer, on `api-dev.`
+   first.
+2. **Deploy `api.copilotnora.com`** (custom domain and PROD authorizer).
+3. **Account deletion endpoint**, document URLs in the applications response,
+   and (conditionally) Sign in with Apple support.
+4. **Real SMS verification:** return the real provider from
+   `getPhoneVerificationService()` (`src/features/onboarding/phoneVerification.ts`);
    the Verify Phone screen only depends on the `PhoneVerificationService`
    interface.

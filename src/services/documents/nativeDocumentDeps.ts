@@ -17,7 +17,7 @@ function documentRoot(): Directory {
   return new Directory(Paths.cache, DOCUMENT_DIR_NAME)
 }
 
-/** Deletes every downloaded document. Called at app start and on sign-out. */
+/** Deletes every downloaded document. Called when the student area opens and when it closes (sign-out). */
 export async function cleanupDocumentCache(): Promise<void> {
   try {
     const root = documentRoot()

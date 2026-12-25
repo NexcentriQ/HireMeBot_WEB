@@ -1,270 +1,138 @@
-# HireMeBot — Frontend
+# HireMeBot Student: mobile app
 
-Mobile-first React PWA for the HireMeBot student authentication, onboarding and
-dashboard. Built with Vite, TypeScript, Tailwind CSS, Radix primitives, and
-TanStack Query. Sign-in uses **Amazon Cognito + Google** through AWS Amplify
-v6; see [`docs/COGNITO_GOOGLE_AUTH.md`](docs/COGNITO_GOOGLE_AUTH.md) for the
-integration, its limits, and production steps.
+The student app for HireMeBot, for **Android and iOS** only. It is an Expo / React Native / TypeScript app (Expo Router, TanStack Query, React Hook Form + Zod). There is no web build, no PWA and no WebView wrapper.
+
+Students sign in with **Google through Amazon Cognito** (Authorization Code + PKCE, in the system browser), then see their dashboard, applications and profile from the existing HireMeBot backend. This repository contains only the app; the backend is a separate, independent repository and is not changed here.
+
+> **Status.** Everything is implemented and checked by automated tests and static checks. It has **not yet been run on a device or emulator, or against the real Cognito/API**, and it is **not ready for public release**. See [`docs/MIGRATION_COMPLETION_REPORT.md`](docs/MIGRATION_COMPLETION_REPORT.md) and [`docs/APP_STORE_READINESS.md`](docs/APP_STORE_READINESS.md).
+
+## Documentation
 
 | Doc | What it covers |
 | --- | --- |
-| [`docs/COGNITO_GOOGLE_AUTH.md`](docs/COGNITO_GOOGLE_AUTH.md) | Google sign-in, account lookup/registration flow, token storage, production checklist |
-| [`docs/API_AND_CACHING.md`](docs/API_AND_CACHING.md) | Student dashboard API call, TanStack Query cache, refresh/invalidation |
-| [`docs/BACKEND.md`](docs/BACKEND.md) | Backend endpoints the frontend uses today, Cognito settings, deferred work |
-| [`docs/FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md`](docs/FRONTEND_ENVIRONMENT_AND_DEPLOYMENT.md) | LOCAL / DEV / PROD configuration, build guards, Cloudflare Pages setup, CORS, rollback |
+| [`docs/MIGRATION_COMPLETION_REPORT.md`](docs/MIGRATION_COMPLETION_REPORT.md) | What was migrated, what was verified (and what was not), feature-parity matrix, deviations, blockers |
+| [`docs/MOBILE_ARCHITECTURE.md`](docs/MOBILE_ARCHITECTURE.md) | Architecture decisions, repository layout, navigation, **environments (LOCAL / DEV / PROD)**, build and deployment, rollback |
+| [`docs/MOBILE_AUTHENTICATION.md`](docs/MOBILE_AUTHENTICATION.md) | Cognito + Google sign-in flow, token storage, account lifecycle, Cognito configuration |
+| [`docs/MOBILE_SECURITY.md`](docs/MOBILE_SECURITY.md) | Security controls by OWASP MASVS category, residual risks, dependency audit |
+| [`docs/MOBILE_TESTING.md`](docs/MOBILE_TESTING.md) | Test strategy, results, what needs a device, the manual test plan |
+| [`docs/API_AND_CACHING.md`](docs/API_AND_CACHING.md) | The dashboard API call, query cache policy, refresh and invalidation |
+| [`docs/BACKEND.md`](docs/BACKEND.md) | Backend endpoints the app uses and the Cognito settings it relies on |
+| [`docs/BACKEND_CHANGE_REQUIREMENTS.md`](docs/BACKEND_CHANGE_REQUIREMENTS.md) | Cognito, backend and external changes still needed (none done by this repo) |
+| [`docs/APP_STORE_READINESS.md`](docs/APP_STORE_READINESS.md) | Apple / Google Play blockers and the pre-submission runbook |
+| [`docs/MOBILE_MIGRATION_AUDIT.md`](docs/MOBILE_MIGRATION_AUDIT.md) | The original web-to-mobile file-by-file audit |
 
-## Environments
+## Development
 
-One codebase, three environments, selected by the Vite mode of the npm script:
+### Prerequisites
 
-| Environment | Command | Backend | Deployed to |
-| --- | --- | --- | --- |
-| LOCAL | `npm run dev` | localhost / Vite `/api` proxy | your laptop |
-| DEV | `npm run build:dev` | `https://api-dev.copilotnora.com` | Cloudflare `nora-student-dev` → `student-dev.copilotnora.com` (branch `develop`) |
-| PROD | `npm run build:prod` | `https://api.copilotnora.com` | Cloudflare `nora-student-prod` → `student.copilotnora.com` (branch `master`) |
+- **Node 22** (`.node-version`). `verify:env` and `verify:source` need 22.18 or newer.
+- **Android:** Android Studio (SDK + an emulator, or a USB device) and the JDK that Expo SDK 58 requires.
+- **iOS:** macOS with Xcode for local builds. From Windows or Linux, build iOS with EAS (see [Builds](#builds)).
+- A **mobile Cognito app client** for the environment you target (a *public* client, no secret). The app cannot sign in without one: see [`docs/MOBILE_AUTHENTICATION.md`](docs/MOBILE_AUTHENTICATION.md#cognito-configuration).
 
-Builds fail if the configuration does not match the mode (e.g. a production
-build pointing at the DEV or localhost API) — see
-[`config/envRules.ts`](config/envRules.ts). `npm run build` is disabled on
-purpose; pick `build:dev` or `build:prod`.
+The app needs a **development build** (it uses native modules); Expo Go is not supported.
 
-## Quick start
+### First run
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the VITE_COGNITO_* values
-npm run dev
+cp .env.example .env.local     # git-ignored; then fill in the three COGNITO_* values
+npm run android                # or: npm run ios   (macOS)
 ```
 
-Then open http://localhost:5173 (the Cognito callback is registered for this
-exact origin).
+The first `android` / `ios` run generates the native project (`expo prebuild`), compiles it and installs a debug build. After that, `npm start` reconnects Metro to the installed build.
 
-**Real backend only.** There is no mock or sample-data mode: LOCAL, DEV and
-PROD all call a real backend, and a failed request shows an error with Retry —
-it is never replaced by placeholder data. `VITE_STUDENT_API_MODE` no longer
-exists; the build and dev server fail if it is still set anywhere.
+**Windows:** use `npm run android:win` instead of `npm run android`. `expo prebuild` hangs on Windows because of a path-separator bug in a dependency; this script applies a verified workaround (details in [`docs/MOBILE_ARCHITECTURE.md`](docs/MOBILE_ARCHITECTURE.md#8-android-and-ios-development)). EAS cloud builds are not affected.
 
-| | Backend |
+### Configuration
+
+All configuration is build-time and **public** (it ends up in the app binary). Never put secrets in it.
+
+| Variable | Meaning |
 | --- | --- |
-| LOCAL | `VITE_API_BASE_URL` (`http://127.0.0.1:3000`), or empty to use the Vite `/api` proxy → `VITE_API_PROXY_TARGET` (default `http://127.0.0.1:3000`; may be the DEV API, never PROD) |
-| DEV | `https://api-dev.copilotnora.com` (mandatory; no same-origin or localhost fallback) |
-| PROD | `https://api.copilotnora.com` (mandatory; no fallback) |
+| `APP_ENV` | `local`, `development` or `production` |
+| `API_BASE_URL` | Backend origin. DEV: `https://api-dev.copilotnora.com`. PROD: `https://api.copilotnora.com`. LOCAL: `http://10.0.2.2:3000` (Android emulator), `http://127.0.0.1:3000` (iOS simulator) or a LAN address |
+| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `COGNITO_DOMAIN` | The matching environment's pool and its **mobile** public app client |
+| `DOCUMENT_HOST_ALLOWLIST` | Comma-separated hosts documents may be downloaded from. Empty blocks all downloads |
 
-**Authentication.** Sign-in is real Cognito Google sign-in. Every API call
-(`GET /api/v1/auth/me`, `POST /api/v1/students/register`,
-`GET /api/v1/student/applications`) carries `Authorization: Bearer <Cognito
-access token>`; the backend derives the student from the verified token. The
-only extra is on the **LOCAL dev server**: the dashboard request also sends
-`X-Dev-Student-Id` (the signed-in student's `studentId`) because a backend
-started with `sam local` has no Cognito authorizer. That header is compiled
-out of DEV/PROD bundles (`npm run verify:env` asserts it).
+| Environment | App name | Application id / bundle id | URL scheme | Backend |
+| --- | --- | --- | --- | --- |
+| DEV (also used by LOCAL) | HireMeBot Dev | `com.copilotnora.student.dev` | `hiremebot-dev` | `https://api-dev.copilotnora.com` |
+| PROD | HireMeBot | `com.copilotnora.student` | `hiremebot` | `https://api.copilotnora.com` |
 
-**Phone verification.** No SMS provider exists in any environment. The signup
-phone step tells the student verification isn't available yet; the backend
-stores the phone as unverified. There is no simulated OTP code.
+The template defaults to `APP_ENV=development` with the DEV API: run on your own emulator against DEV. For a backend on your own machine, set `APP_ENV=local` **and** a local `API_BASE_URL` together. The build refuses mismatched pairs (for example a LOCAL build pointing at the DEV or PROD API, or a PROD build pointing anywhere but the PROD API), and the app shows a configuration screen instead of starting if the values are missing or wrong. There is no mock mode and no auth bypass in any environment. The full rules are in [`docs/MOBILE_ARCHITECTURE.md`](docs/MOBILE_ARCHITECTURE.md#7-environments).
 
-## Scripts
+Register these exact redirect URIs on the environment's mobile Cognito client: `hiremebot-dev://oauthredirect` and `hiremebot-dev://signout` (DEV), `hiremebot://oauthredirect` and `hiremebot://signout` (PROD).
 
-| Command             | Purpose                                                     |
-| ------------------- | ----------------------------------------------------------- |
-| `npm run dev`       | Start the Vite dev server with HMR (mode `localdev`)        |
-| `npm run build:dev` | Regenerate icons, type-check, build the DEV bundle (mode `development`, incl. PWA) |
-| `npm run build:prod`| Same for PROD (mode `production`)                           |
-| `npm run build:local`| Localhost-only bundle for `npm run preview` (never deploy) |
-| `npm run build`     | Disabled on purpose (prints the commands above)             |
-| `npm run verify:env`| Real builds of every pass/fail environment scenario into `dist-verify/` |
-| `npm run preview`   | Serve the last build in `dist/` locally                     |
-| `npm run typecheck` | Run only TypeScript project references                      |
-| `npm run test`      | Run the Vitest suite once                                   |
-| `npm run test:watch`| Run Vitest in watch mode                                    |
-| `npm run icons`     | Regenerate the PWA icons (`scripts/generate-icons.mjs`)     |
+### Scripts
 
-`npm run lint` is listed in `package.json` but does not work yet: ESLint 9 is
-installed and there is no `eslint.config.*` file.
+| Command | Purpose |
+| --- | --- |
+| `npm start` | Start Metro for the installed development build |
+| `npm run android` / `npm run ios` | Generate the native project if needed, build and run on an emulator or device |
+| `npm run android:win` | Same as `android`, with the Windows prebuild workaround |
+| `npm run typecheck` | `tsc --noEmit` (strict) |
+| `npm run lint` | ESLint (`no-console` is an error in app code) |
+| `npm test` | Jest + React Native Testing Library |
+| `npm run test:watch` | Jest in watch mode |
+| `npm run verify:env` | Checks the LOCAL / DEV / PROD configuration matrix, including real `expo config` builds |
+| `npm run verify:env:rules` | The same rules only, without the `expo config` builds (about a second) |
+| `npm run verify:source` | Forbidden APIs, confined call sites, no tracked secrets, mobile-only tree |
+| `npm run doctor` | `expo-doctor` |
+
+Before pushing a change, run the full gate: `npm run typecheck && npm run lint && npm test && npm run verify:env && npm run verify:source`.
+
+## Builds
+
+Release builds use **EAS Build**; profiles are in [`eas.json`](eas.json).
+
+| Profile | Environment | Output |
+| --- | --- | --- |
+| `development` | DEV | Dev client (Android APK, iOS simulator build) |
+| `preview` | DEV | Tester build (Android APK) |
+| `production` | PROD | Store build (Android app bundle, iOS archive) |
+
+```bash
+npm install -g eas-cli && eas login && eas init     # one-time
+eas build --profile development --platform android
+eas build --profile preview     --platform android
+eas build --profile production  --platform android
+eas build --profile production  --platform ios
+```
+
+The Cognito values for each profile are EAS environment variables (public values, not secrets). Store submission, signing credentials and CI are not set up by this repository. Before the first PROD build, work through the checklist in [`docs/MOBILE_ARCHITECTURE.md`](docs/MOBILE_ARCHITECTURE.md#9-build-and-deployment) and [`docs/APP_STORE_READINESS.md`](docs/APP_STORE_READINESS.md).
 
 ## Project structure
 
 ```
+app/                    Expo Router routes (thin): (auth), (onboarding), (student)/(tabs), oauthredirect, signout
 src/
-├── app/              App shell (App.tsx routes), ThemeProvider
-├── components/
-│   ├── common/       Logo, backdrop, ToastProvider, theme toggle, Google mark, ComingSoonDialog
-│   ├── layout/       AuthLayout, StudentLayout
-│   └── ui/           Button, Input, Checkbox, Select, Label, Dialog, Badge primitives
-├── features/
-│   ├── auth/         AuthProvider, account state, pages, OTP components,
-│   │                 services (Amplify/Cognito, account API, signup draft,
-│   │                 redirect intent, phone verification), zod schemas
-│   └── student/      Dashboard pages, hooks (TanStack Query), data layer
-│                     (HTTP helper, API service), date/target helpers
-├── lib/              env.ts (typed VITE_* reader), utils (cn, maskPhone, sleep)
-├── routes/           Route guards + NotFound page
-├── styles/           Global Tailwind layer + CSS variables
-└── test/             Vitest setup, in-memory Amplify + account-API fakes, render helpers
+├── components/         Design-system primitives and shared UI
+├── config/             Typed environment config and its validation rules
+├── features/           auth, onboarding, dashboard, applications, profile, notifications (screens, hooks, logic)
+├── hooks/              Shared hooks
+├── providers/          AuthProvider, QueryProvider, ThemeProvider
+├── services/           api (HTTP client, student service), auth (Cognito OAuth, session manager),
+│                       storage (SecureStore, signup draft), documents (validated download/share)
+├── theme/              Light and dark design tokens
+├── types/ validation/ utils/
+tests/                  Test setup and shared test helpers (tests of a unit sit next to it)
+scripts/                Environment and source verifiers, asset generator, Windows prebuild workaround
+docs/                   Documentation (index above)
 ```
 
-## State management
+## How it fits together
 
-There is **no Redux, Zustand or other global store**. State is split by where
-it comes from:
-
-| State | Where it lives | Lifetime |
-| --- | --- | --- |
-| Cognito tokens (ID / access / refresh) | **Amplify**, in `sessionStorage` | Page refresh survives; tab close ends the session. App code never copies tokens. |
-| Signed-in identity (`user`) and backend account (`account`, incl. `account.student.studentId`) | `AuthProvider` React Context (`useState`) | In memory only; rebuilt from the Amplify session + `GET /auth/me` on every app start, Google sign-in and tab refocus |
-| Student dashboard response (stats, applications, `data.student`) | TanStack Query cache, key `['student-dashboard', <studentId>]` | In memory; 1 h fresh, 2 h GC, hourly refetch while visible, midnight invalidation; cleared on logout |
-| Theme | `ThemeProvider` Context | Persisted in `localStorage` (`hiremebot-theme`) |
-| Toasts | `ToastProvider` Context | In memory, 4 s auto-dismiss |
-| Signup form draft | `sessionStorage` `hmb.onboarding.draft` | 30 min TTL; cleared on registration, restriction, conflict and logout |
-| OAuth redirect intent (flow + return path) | `sessionStorage` `hmb.auth.redirectIntent` | 15 min TTL |
-| Forms and UI state (pagination, search, dialogs, tabs) | Component-local `useState`; signup form uses react-hook-form + zod | Component lifetime |
-
-How the pieces connect: after Google sign-in, `AuthProvider` asks the backend
-who the identity is (`GET /auth/me`). The answer (`account.status`:
-`none | unregistered | pending | active | restricted | error`) drives routing
-through the guards. For an `active` student, `account.student.studentId` is
-passed to the dashboard query, which both scopes the cache key and is sent in
-the request header. Nothing about the account is persisted, so a suspension
-takes effect on the next lookup. Details: [`docs/COGNITO_GOOGLE_AUTH.md`](docs/COGNITO_GOOGLE_AUTH.md)
-and [`docs/API_AND_CACHING.md`](docs/API_AND_CACHING.md).
-
-## Theming
-
-- Themes: `light`, `dark`, and `system` (default). The chosen value persists
-  in `localStorage` under `hiremebot-theme`.
-- The initial theme is applied synchronously in `index.html` to avoid a flash
-  of the wrong theme on first paint.
-- Colors are defined as HSL CSS variables in `src/styles/globals.css` and
-  consumed through Tailwind tokens — no hardcoded hex values in components.
-
-## Mobile & PWA
-
-- Viewport is `width=device-width, initial-scale=1, viewport-fit=cover` with
-  safe-area padding utilities (`.safe-top`, `.safe-bottom`).
-- Bottom navigation only appears on authenticated student routes.
-- Service worker is generated by `vite-plugin-pwa` with `registerType:
-  autoUpdate`. **It never caches API responses or JWTs** — `/api/*` and
-  `/auth/callback` are in the `navigateFallbackDenylist`, `/api/*` has an
-  explicit `NetworkOnly` runtime rule, and no rule targets authenticated
-  requests.
-- Install prompt is handled by the browser; valid icons at 192/512 and a
-  maskable 512 variant are generated by `scripts/generate-icons.mjs`.
-- Hosting is Cloudflare Pages, which serves `index.html` for unknown paths
-  (SPA mode) so deep links such as `/auth/callback` survive a full reload;
-  `public/_headers` adds security headers. `vercel.json` is a leftover from the
-  previous host and is not used by Cloudflare.
-
-## Authentication
-
-- `src/features/auth/amplifyConfig.ts` — configures Amplify once at startup
-  (tokens in `sessionStorage`).
-- `src/features/auth/services/authService.ts` — Google sign-in, session,
-  tokens, sign-out, and OAuth callback completion.
-- `src/features/auth/services/studentAccountApi.ts` — `GET /api/v1/auth/me`
-  and `POST /api/v1/students/register`, sent with the Cognito access token as
-  a Bearer token.
-- `src/features/auth/AuthProvider.tsx` — React auth state: `user`,
-  `isAuthenticated`, `account`, `isLoading`, `error`, plus `loginWithGoogle`,
-  `logout`, `refresh` and `registerStudent`.
-- `src/features/auth/account.ts` — `AccountState`, `routeForAccount()` (the
-  single "where does this account belong?" rule) and `studentIdFromAccount()`.
-- `src/routes/guards.tsx` — guards driven by `account.status`: `/student/*`
-  requires an `active` student.
-- `src/features/auth/services/phoneVerification.ts` — phone verification
-  seam; every environment currently reports it as unavailable (no SMS
-  provider, no simulated OTP).
-
-Full details: [`docs/COGNITO_GOOGLE_AUTH.md`](docs/COGNITO_GOOGLE_AUTH.md).
+- **Auth.** The app signs in through the Cognito Hosted UI in the system browser (never an embedded WebView) with PKCE S256, and validates `state` and `nonce`. The API `Authorization: Bearer` token is the Cognito **access** token. Access and ID tokens live in memory only; the refresh token is the one secret persisted, in the platform secure store (Keychain / Keystore), and is device-bound.
+- **Account state comes from the backend.** `GET /api/v1/auth/me` decides where a signed-in student goes (active, pending, restricted, not registered, error). It is re-checked when the app returns to the foreground, and nothing about the account is trusted from storage.
+- **Data and cache.** One dashboard query per student (`['student-dashboard', studentId]`): fresh for 1 h, garbage-collected after 2 h, refetched hourly while the app is in the foreground, and invalidated at the student's reporting-date rollover. It is in memory only and is cancelled and cleared on sign-out or when a different account signs in.
+- **Documents.** Résumé and cover-letter links are opened or downloaded only if they are HTTPS and on the allowlist. The Cognito token is never sent to them, and temporary files are removed afterwards.
+- **Not available yet, by design:** SMS phone verification (the app says so; it never fakes a code or marks a phone verified), push notifications, profile editing, Sign in with Apple, in-app account deletion. See [`docs/BACKEND_CHANGE_REQUIREMENTS.md`](docs/BACKEND_CHANGE_REQUIREMENTS.md).
 
 ## Testing
 
 ```bash
-npm run test
+npm test
 ```
 
-Vitest + React Testing Library cover:
-
-- Build-time environment rules (`config/__tests__/envRules.test.ts`): DEV/PROD/LOCAL
-  isolation, missing/invalid variables, secret-looking variables, Cloudflare branch guard
-
-- `signupSchema` validation (names, terms, phone normalization)
-- Cognito auth service, Amplify config, OAuth callback, auth provider, and the
-  signup → phone step → Google → register flow (against in-memory Amplify and
-  account-API fakes)
-- The account API client (`/auth/me`, `/students/register`, error mapping)
-- Phone verification service (always "unavailable"; no simulated OTP in any environment)
-- `OtpInput` typing, paste, non-numeric filtering, `onComplete`
-- `useResendCountdown` ticking + restart
-- `ThemeProvider` dark class + persistence
-- Route guards redirecting by account status
-- Student dashboard: shared cache (one request across pages), profile as a
-  selector over the dashboard query, midnight invalidation, refetch-error
-  banner, logout cache isolation, and the HTTP helper (Bearer token on every
-  call, no dev header outside LOCAL, no same-origin fallback in DEV/PROD)
-- Environment guards (the removed `VITE_STUDENT_API_MODE` is rejected; DEV/PROD
-  can only use their own backend)
-
-Unit tests cannot call a real API, so they run the real service and HTTP code
-against in-memory fakes under `src/test/` (`fakeStudentDashboardApi.ts`,
-`fakeStudentAccountApi.ts`, `fakeAmplifyAuth.ts`, test-only fixtures). Nothing
-in `src/test/` is imported by application code or shipped in a bundle.
-
-## Student dashboard
-
-Screens under `/student/*`. They are reachable only by a registered, `active`
-student (see the guards). All of them read from the
-single dashboard query documented in
-[`docs/API_AND_CACHING.md`](docs/API_AND_CACHING.md).
-
-- `/student/dashboard` — greeting from `data.student`, monthly and today's
-  progress cards (server-supplied values), statistics cards (the In Review /
-  Interviews / Offers tiles are previews that open a shared `ComingSoonDialog`),
-  weekly activity chart, and a Refresh button
-- `/student/applications` — "Today's Applications": search by company or job
-  title across **all** pages, client-side pagination, empty state, and a
-  "showing previously loaded data" banner if a refresh fails
-- `/student/applications/:id` — company header, job-posting link, job details,
-  resume / cover-letter document links, and an "unavailable" state
-- `/student/profile` — name, email, phone and verification from
-  `data.student` (never from the Cognito session); Theme cycles System → Light
-  → Dark; Help, Privacy and Terms open placeholder dialogs; Edit opens a
-  coming-soon dialog; Sign out
-- `/student/notifications` — All / Application Updates / System tabs, each
-  rendering a tab-specific empty state (no fake notification records)
-
-### Targets math
-
-`src/features/student/lib/targets.ts` holds pure helpers
-(`countWeekdaysInMonth`, `computeDailyTarget`, `computeMonthlyTarget`:
-50 applications per weekday, 0 on weekends, percent clamped to 100). They are
-unit-tested, but the dashboard displays the **server's** `monthlyProgress` /
-`todayProgress` values as returned.
-
-### Data source
-
-- All data comes from the real backend's `GET /api/v1/student/applications`;
-  a failed request shows an error card with Retry and never placeholder data.
-- Preview tiles (In Review / Interviews / Offers / Rejected) show no numbers —
-  the backend does not return them yet. They are marked "Coming Soon" and open
-  `ComingSoonDialog`. They never navigate.
-
-## What is **not** implemented (yet)
-
-- Real SMS phone verification and secure phone ↔ Google account linking — see
-  `docs/COGNITO_GOOGLE_AUTH.md` (Production readiness).
-- Backend deployment for PROD: `api.copilotnora.com` has no DNS record yet, so
-  a PROD bundle cannot reach its API until the API Gateway custom domain exists.
-- Deployment of the account API (`/auth/me`, `/students/register`) — the
-  frontend is integrated; the production URL and CORS origin still need to be
-  configured.
-- Live notifications (no polling / WebSocket / push). Bell navigates to the
-  future-release Notifications page.
-- Profile editing (Edit opens a coming-soon dialog).
-- Real interview, offer, or review tracking (preview placeholders only).
-- Cache persistence across reloads (`persistQueryClient` is not used).
-- Recruiter and Manager experiences (restricted — not part of this phase).
-- Email/password signup, forgot-password, and email OTP (intentionally out of
-  scope per spec).
-
-See [`docs/BACKEND.md`](docs/BACKEND.md) for the full list of backend
-dependencies and Cognito configuration still required.
+503 tests in 38 suites cover configuration rules, the OAuth and session core, the account and guard logic, every screen, the data layer, caching rules and document handling. They run against the real service and HTTP code with in-memory test doubles that live only under `tests/` and next to the tests; none of it is part of the app bundle. What cannot be checked this way (real sign-in, device behaviour, accessibility with a screen reader) is listed with a manual test plan in [`docs/MOBILE_TESTING.md`](docs/MOBILE_TESTING.md).
